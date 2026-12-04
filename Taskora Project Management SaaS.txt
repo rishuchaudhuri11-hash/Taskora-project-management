@@ -1,0 +1,3904 @@
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { motion, AnimatePresence, useSpring, useMotionValue } from 'framer-motion';
+
+// ============================================================================
+// ERROR BOUNDARY (Prevents Blank White Screen on Any Runtime Error)
+// ============================================================================
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      message: error && error.message ? String(error.message) : 'Unexpected rendering error'
+    };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('Taskora ErrorBoundary caught:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#FAF9F6] text-[#1C1917] flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl border border-[#E7E5E4] bg-white p-6 shadow-md space-y-4">
+            <h2 className="text-lg font-bold text-stone-900">Taskora Recovery Mode</h2>
+            <p className="text-xs text-[#57534E] leading-relaxed">
+              A safe boundary caught a rendering issue: <span className="font-mono text-rose-600">{this.state.message}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  localStorage.removeItem('taskora_state_v2');
+                } catch (_) {}
+                this.setState({ hasError: false, message: '' });
+              }}
+              className="w-full rounded-xl bg-[#3B82F6] py-2.5 text-xs font-semibold text-white hover:opacity-95"
+            >
+              Reset Workspace & Reload
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// ============================================================================
+// CRISP INLINE SVG ICON SYSTEM (Zero External Icon Package Dependencies)
+// ============================================================================
+function Icon({ name, className = 'w-4 h-4', style }) {
+  const props = {
+    className,
+    style,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.9,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': 'true'
+  };
+
+  switch (name) {
+    case 'dashboard':
+      return (
+        <svg {...props}>
+          <rect x="3" y="3" width="7" height="9" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="12" width="7" height="9" rx="1.5" />
+          <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+      );
+    case 'projects':
+      return (
+        <svg {...props}>
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+        </svg>
+      );
+    case 'tasks':
+      return (
+        <svg {...props}>
+          <path d="M9 11l3 3L22 4" />
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+        </svg>
+      );
+    case 'kanban':
+      return (
+        <svg {...props}>
+          <rect x="3" y="4" width="5" height="16" rx="1" />
+          <rect x="10" y="4" width="4" height="11" rx="1" />
+          <rect x="16" y="4" width="5" height="14" rx="1" />
+        </svg>
+      );
+    case 'list':
+      return (
+        <svg {...props}>
+          <line x1="8" y1="6" x2="21" y2="6" />
+          <line x1="8" y1="12" x2="21" y2="12" />
+          <line x1="8" y1="18" x2="21" y2="18" />
+          <circle cx="4" cy="6" r="1" fill="currentColor" />
+          <circle cx="4" cy="12" r="1" fill="currentColor" />
+          <circle cx="4" cy="18" r="1" fill="currentColor" />
+        </svg>
+      );
+    case 'calendar':
+      return (
+        <svg {...props}>
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      );
+    case 'goals':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="5" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+        </svg>
+      );
+    case 'docs':
+      return (
+        <svg {...props}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="8" y1="13" x2="16" y2="13" />
+          <line x1="8" y1="17" x2="13" y2="17" />
+        </svg>
+      );
+    case 'team':
+      return (
+        <svg {...props}>
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+    case 'analytics':
+      return (
+        <svg {...props}>
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+      );
+    case 'ai':
+      return (
+        <svg {...props}>
+          <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z" />
+          <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+        </svg>
+      );
+    case 'bell':
+      return (
+        <svg {...props}>
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+      );
+    case 'settings':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      );
+    case 'search':
+      return (
+        <svg {...props}>
+          <circle cx="11" cy="11" r="7" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+      );
+    case 'plus':
+      return (
+        <svg {...props}>
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      );
+    case 'x':
+      return (
+        <svg {...props}>
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...props}>
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      );
+    case 'trash':
+      return (
+        <svg {...props}>
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+          <path d="M10 11v6M14 11v6" />
+        </svg>
+      );
+    case 'edit':
+      return (
+        <svg {...props}>
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+          <path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+        </svg>
+      );
+    case 'chevronLeft':
+      return (
+        <svg {...props}>
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+      );
+    case 'chevronRight':
+      return (
+        <svg {...props}>
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      );
+    case 'menu':
+      return (
+        <svg {...props}>
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      );
+    case 'timer':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2.5" />
+          <path d="M9.5 2h5" />
+        </svg>
+      );
+    case 'play':
+      return (
+        <svg {...props} fill="currentColor">
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+      );
+    case 'pause':
+      return (
+        <svg {...props} fill="currentColor">
+          <rect x="6" y="4" width="4" height="16" rx="1" />
+          <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+      );
+    case 'reset':
+      return (
+        <svg {...props}>
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <polyline points="3 3 3 8 8 8" />
+        </svg>
+      );
+    case 'lock':
+      return (
+        <svg {...props}>
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      );
+    case 'send':
+      return (
+        <svg {...props}>
+          <line x1="22" y1="2" x2="11" y2="13" />
+          <polygon points="22 2 15 22 11 13 2 9 22 2" />
+        </svg>
+      );
+    case 'download':
+      return (
+        <svg {...props}>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+      );
+    case 'upload':
+      return (
+        <svg {...props}>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      );
+  }
+}
+
+// ============================================================================
+// SPRING PHYSICS & PALETTE CONSTANTS
+// ============================================================================
+const SPRING_SNAPPY = { type: 'spring', stiffness: 420, damping: 32, mass: 0.85 };
+const SPRING_GENTLE = { type: 'spring', stiffness: 320, damping: 28 };
+const STORAGE_KEY = 'taskora_state_v2';
+const COLUMNS = ['Backlog', 'In Progress', 'Review', 'Done'];
+
+const ACCENT_SWATCHES = [
+  { name: 'Electric Blue', hex: '#3B82F6' },
+  { name: 'Emerald', hex: '#10B981' },
+  { name: 'Violet', hex: '#8B5CF6' },
+  { name: 'Amber', hex: '#F59E0B' },
+  { name: 'Red', hex: '#EF4444' },
+  { name: 'Pink', hex: '#EC4899' }
+];
+
+const INITIAL_TEAM = [
+  { id: 'u1', name: 'Ankit Kanojia', role: 'Owner', title: 'Product Lead & Architect', email: 'ankit@taskora.in', avatar: 'AK', capacity: 80 },
+  { id: 'u2', name: 'Ananya Verma', role: 'Admin', title: 'Lead UI/UX Designer', email: 'ananya@taskora.in', avatar: 'AV', capacity: 72 },
+  { id: 'u3', name: 'Rohan Kulkarni', role: 'Member', title: 'Full-Stack Engineer', email: 'rohan@taskora.in', avatar: 'RK', capacity: 88 },
+  { id: 'u4', name: 'Meera Nair', role: 'Member', title: 'Research & Growth Lead', email: 'meera@taskora.in', avatar: 'MN', capacity: 62 }
+];
+
+const INITIAL_PROJECTS = [
+  {
+    id: 'p1',
+    name: 'Taskora Cloud v2 Rollout',
+    client: 'Core Product • SaaS',
+    tag: 'Product',
+    status: 'Active',
+    progress: 76,
+    budget: 540000,
+    dueDate: '2026-12-20',
+    leadId: 'u1',
+    description: 'Multi-workspace sync engine, real-time notifications, and keyboard-first workflow polish.'
+  },
+  {
+    id: 'p2',
+    name: 'Freelance Client Portal — Lucknow',
+    client: 'Client Retainer • Web',
+    tag: 'Client',
+    status: 'Active',
+    progress: 64,
+    budget: 285000,
+    dueDate: '2026-12-16',
+    leadId: 'u2',
+    description: 'Interactive project tracker, milestone billing approvals, and shared documentation hub.'
+  },
+  {
+    id: 'p3',
+    name: 'Distributed Systems Capstone Study',
+    client: 'Academic & R&D',
+    tag: 'Research',
+    status: 'Planning',
+    progress: 42,
+    budget: 95000,
+    dueDate: '2026-12-29',
+    leadId: 'u3',
+    description: 'Consensus latency benchmarks, chaos test scripts, and structured research notes.'
+  }
+];
+
+const INITIAL_TASKS = [
+  {
+    id: 't1',
+    title: 'Polish Kanban FLIP column transitions & keyboard stage controls',
+    projectId: 'p1',
+    status: 'In Progress',
+    priority: 'High',
+    assigneeId: 'u1',
+    dueDate: '2026-12-06',
+    description: 'Ensure smooth drag-and-drop plus accessible arrow buttons across all 4 stages.',
+    subtasks: [
+      { id: 's1', title: 'Verify layoutId spring physics on column move', done: true },
+      { id: 's2', title: 'Test mobile & tablet touch scrolling', done: false }
+    ]
+  },
+  {
+    id: 't2',
+    title: 'Deliver client milestone UI kit & responsive layouts',
+    projectId: 'p2',
+    status: 'Review',
+    priority: 'Urgent',
+    assigneeId: 'u2',
+    dueDate: '2026-12-05',
+    description: 'Review mobile (<640px), tablet (640px-1024px), and desktop (>1024px) breakpoints.',
+    subtasks: [
+      { id: 's3', title: 'Audit card spacing and INR formatting', done: true },
+      { id: 's4', title: 'Share walkthrough with stakeholder', done: true }
+    ]
+  },
+  {
+    id: 't3',
+    title: 'Run benchmark harness & log p95 latency numbers',
+    projectId: 'p3',
+    status: 'Backlog',
+    priority: 'Medium',
+    assigneeId: 'u3',
+    dueDate: '2026-12-10',
+    description: 'Collect throughput and tail latency metrics for weekly research review.',
+    subtasks: [
+      { id: 's5', title: 'Prepare test dataset script', done: false }
+    ]
+  },
+  {
+    id: 't4',
+    title: 'Publish Q4 OKR check-in & sprint velocity summary',
+    projectId: 'p1',
+    status: 'Done',
+    priority: 'Low',
+    assigneeId: 'u4',
+    dueDate: '2026-12-03',
+    description: 'Document key result progress and upcoming priorities for the team.',
+    subtasks: [
+      { id: 's6', title: 'Update key result percentages', done: true }
+    ]
+  }
+];
+
+const INITIAL_GOALS = [
+  {
+    id: 'g1',
+    title: 'Ship Taskora v2 with High Craft & Zero Friction',
+    category: 'Product OKR',
+    ownerId: 'u1',
+    dueDate: '2026-12-31',
+    keyResults: [
+      { id: 'kr1', label: 'Core workflow modules & CRUD coverage', current: 95, target: 100, unit: '%' },
+      { id: 'kr2', label: 'Responsive layout & interaction polish', current: 88, target: 100, unit: '%' }
+    ]
+  },
+  {
+    id: 'g2',
+    title: 'Grow Active Retainer & Freelance Deliverables',
+    category: 'Growth OKR',
+    ownerId: 'u4',
+    dueDate: '2027-01-31',
+    keyResults: [
+      { id: 'kr3', label: 'Active client milestone deliverables completed', current: 7, target: 10, unit: 'items' },
+      { id: 'kr4', label: 'Deep focus sessions completed this cycle', current: 24, target: 30, unit: 'sessions' }
+    ]
+  }
+];
+
+const INITIAL_DOCS = [
+  {
+    id: 'd1',
+    title: 'Taskora Product & Design Notes',
+    tag: 'Spec',
+    updatedAt: 'Just now',
+    content: `# Taskora — Editorial Paper & Crisp Ink\n\n## Core Principles\n- Clean warm alabaster canvas (#FAF9F6) with crisp white cards (#FFFFFF).\n- Snappy custom spring physics (stiffness: 420, damping: 32).\n- Reliable localStorage persistence with one-click export and reset.\n\n## Weekly Focus\n- Keep tasks scoped with clear subtasks.\n- Review OKR sliders every Friday.`
+  },
+  {
+    id: 'd2',
+    title: 'Client & Student Sprint Playbook',
+    tag: 'Guide',
+    updatedAt: 'Today',
+    content: `# Sprint Playbook\n\n1. Capture new ideas quickly with **N** or **+ New Task**.\n2. Jump anywhere with **Ctrl/Cmd + K**.\n3. Run 25-minute Focus Pomodoro sessions for deep work.`
+  }
+];
+
+const INITIAL_EVENTS = [
+  { id: 'e1', title: 'Sprint Demo & Architecture Review', date: '2026-12-05', time: '16:00', type: 'Milestone' },
+  { id: 'e2', title: 'Client Milestone Sign-Off', date: '2026-12-08', time: '11:30', type: 'Client' }
+];
+
+const INITIAL_NOTIFICATIONS = [
+  { id: 'n1', title: 'Ananya Verma submitted UI kit for review', body: 'Freelance Client Portal — Lucknow is ready for feedback.', time: '10m ago', unread: true, module: 'kanban' },
+  { id: 'n2', title: 'Focus streak milestone reached', body: 'Great momentum on deep work sessions today.', time: '1h ago', unread: true, module: 'analytics' },
+  { id: 'n3', title: 'Q4 OKR check-in updated', body: 'Product OKR is trending at 92% overall attainment.', time: '3h ago', unread: false, module: 'goals' }
+];
+
+// ============================================================================
+// FORMAT & COLOR HELPERS (Safe Against Undefined / NaN)
+// ============================================================================
+function formatINR(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return '₹0';
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0
+  }).format(num);
+}
+
+function hexToRgb(hex) {
+  const clean = String(hex || '#3B82F6').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const parsed = parseInt(full, 16);
+  if (Number.isNaN(parsed)) return { r: 59, g: 130, b: 246 };
+  return { r: (parsed >> 16) & 255, g: (parsed >> 8) & 255, b: parsed & 255 };
+}
+
+function safeLoadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return null;
+    return data;
+  } catch (_) {
+    return null;
+  }
+}
+
+// ============================================================================
+// SIGNATURE INTERACTION 2 & 5: MAGNETIC CTA + SPRING SWITCH
+// ============================================================================
+function MagneticNewTaskButton({ onClick, label = 'New Task' }) {
+  const btnRef = useRef(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 360, damping: 24 });
+  const sy = useSpring(my, { stiffness: 360, damping: 24 });
+
+  const handleMove = (e) => {
+    const el = btnRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const dx = (e.clientX - (rect.left + rect.width / 2)) * 0.25;
+    const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.25;
+    mx.set(Math.max(-10, Math.min(10, dx)));
+    my.set(Math.max(-6, Math.min(6, dy)));
+  };
+
+  const handleLeave = () => {
+    mx.set(0);
+    my.set(0);
+  };
+
+  return (
+    <motion.button
+      ref={btnRef}
+      type="button"
+      onClick={onClick}
+      onMouseMove={handleMove}
+      onMouseLeave={handleLeave}
+      style={{ x: sx, y: sy, backgroundColor: 'var(--accent)' }}
+      whileHover={{ scale: 1.03 }}
+      whileTap={{ scale: 0.96 }}
+      transition={SPRING_SNAPPY}
+      className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:shadow transition-shadow focus:outline-none focus:ring-2 focus:ring-offset-2"
+    >
+      <Icon name="plus" className="w-4 h-4 text-white" />
+      <span>{label}</span>
+    </motion.button>
+  );
+}
+
+function SpringToggle({ checked, onChange, ariaLabel }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(checked)}
+      aria-label={ariaLabel}
+      onClick={() => onChange(!checked)}
+      style={{ backgroundColor: checked ? 'var(--accent)' : '#E7E5E4' }}
+      className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+    >
+      <motion.span
+        layout
+        transition={SPRING_SNAPPY}
+        animate={{ x: checked ? 20 : 0 }}
+        className="block h-5 w-5 rounded-full bg-white shadow-xs"
+      />
+    </button>
+  );
+}
+
+function PriorityBadge({ priority }) {
+  const map = {
+    Urgent: 'bg-rose-50 text-rose-700 border-rose-200',
+    High: 'bg-amber-50 text-amber-700 border-amber-200',
+    Medium: 'bg-blue-50 text-blue-700 border-blue-200',
+    Low: 'bg-stone-100 text-[#57534E] border-[#E7E5E4]'
+  };
+  return (
+    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${map[priority] || map.Medium}`}>
+      {priority || 'Medium'}
+    </span>
+  );
+}
+
+function StatusBadge({ status }) {
+  const map = {
+    Backlog: 'bg-stone-100 text-[#57534E] border-[#E7E5E4]',
+    'In Progress': 'bg-blue-50 text-blue-700 border-blue-200',
+    Review: 'bg-purple-50 text-purple-700 border-purple-200',
+    Done: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Planning: 'bg-amber-50 text-amber-700 border-amber-200'
+  };
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${map[status] || map.Backlog}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {status || 'Backlog'}
+    </span>
+  );
+}
+
+// ============================================================================
+// MAIN TASKORA APPLICATION COMPONENT
+// ============================================================================
+function TaskoraWorkspace() {
+  const saved = useMemo(() => safeLoadState(), []);
+
+  // Theme & Workspace Settings
+  const [accentColor, setAccentColor] = useState(saved?.accentColor || '#3B82F6');
+  const [workspaceName, setWorkspaceName] = useState(saved?.workspaceName || 'Taskora Studio');
+  const [compactBoard, setCompactBoard] = useState(Boolean(saved?.compactBoard));
+
+  // Auth & Lock State
+  const [user, setUser] = useState(
+    saved?.user || {
+      id: 'u1',
+      name: 'Ankit Kanojia',
+      email: 'ankit@taskora.in',
+      role: 'Owner',
+      avatar: 'AK'
+    }
+  );
+  const [locked, setLocked] = useState(false);
+
+  // Domain State (All 13 Modules)
+  const [activeModule, setActiveModule] = useState('dashboard');
+  const [projects, setProjects] = useState(Array.isArray(saved?.projects) ? saved.projects : INITIAL_PROJECTS);
+  const [tasks, setTasks] = useState(Array.isArray(saved?.tasks) ? saved.tasks : INITIAL_TASKS);
+  const [goals, setGoals] = useState(Array.isArray(saved?.goals) ? saved.goals : INITIAL_GOALS);
+  const [docs, setDocs] = useState(Array.isArray(saved?.docs) ? saved.docs : INITIAL_DOCS);
+  const [events, setEvents] = useState(Array.isArray(saved?.events) ? saved.events : INITIAL_EVENTS);
+  const [team, setTeam] = useState(Array.isArray(saved?.team) ? saved.team : INITIAL_TEAM);
+  const [notifications, setNotifications] = useState(
+    Array.isArray(saved?.notifications) ? saved.notifications : INITIAL_NOTIFICATIONS
+  );
+
+  // Focus Pomodoro Timer (25 min = 1500s)
+  const [timerSeconds, setTimerSeconds] = useState(25 * 60);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [sessionsCompleted, setSessionsCompleted] = useState(Number(saved?.sessionsCompleted) || 2);
+
+  // Responsive & Modal States
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
+  const [presetTaskStatus, setPresetTaskStatus] = useState('Backlog');
+  const [presetTaskDate, setPresetTaskDate] = useState('2026-12-08');
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
+
+  // Signature Interaction 7: Stacked Toasts
+  const [toasts, setToasts] = useState([]);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    ({ title, description = '', type = 'info', undo = null }) => {
+      const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [{ id, title, description, type, undo }, ...prev].slice(0, 4));
+      setTimeout(() => {
+        dismissToast(id);
+      }, 4500);
+    },
+    [dismissToast]
+  );
+
+  // Safe localStorage persistence
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          accentColor,
+          workspaceName,
+          compactBoard,
+          user,
+          projects,
+          tasks,
+          goals,
+          docs,
+          events,
+          team,
+          notifications,
+          sessionsCompleted
+        })
+      );
+    } catch (_) {}
+  }, [
+    accentColor,
+    workspaceName,
+    compactBoard,
+    user,
+    projects,
+    tasks,
+    goals,
+    docs,
+    events,
+    team,
+    notifications,
+    sessionsCompleted
+  ]);
+
+  // Focus timer countdown
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = setInterval(() => {
+      setTimerSeconds((prev) => {
+        if (prev <= 1) {
+          setTimerRunning(false);
+          setSessionsCompleted((c) => c + 1);
+          pushToast({
+            title: 'Focus session complete',
+            description: '25-minute focus block finished.',
+            type: 'success'
+          });
+          return 25 * 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [timerRunning, pushToast]);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K, N, ?, Escape
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const el = e.target;
+      const typing =
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+      } else if (!typing && String(e.key).toLowerCase() === 'n') {
+        e.preventDefault();
+        setEditingTask(null);
+        setPresetTaskStatus('Backlog');
+        setTaskModalOpen(true);
+      } else if (!typing && e.key === '?') {
+        e.preventDefault();
+        setCommandPaletteOpen(true);
+      } else if (e.key === 'Escape') {
+        setCommandPaletteOpen(false);
+        setTaskModalOpen(false);
+        setProjectModalOpen(false);
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const accentStyle = useMemo(() => {
+    const { r, g, b } = hexToRgb(accentColor);
+    return {
+      '--accent': accentColor,
+      '--accent-soft': `rgba(${r}, ${g}, ${b}, 0.11)`,
+      '--accent-border': `rgba(${r}, ${g}, ${b}, 0.30)`
+    };
+  }, [accentColor]);
+
+  const formattedClock = useMemo(() => {
+    const m = Math.floor(timerSeconds / 60);
+    const s = timerSeconds % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }, [timerSeconds]);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => Boolean(n.unread)).length,
+    [notifications]
+  );
+
+  // Task CRUD
+  const handleSaveTask = (payload) => {
+    if (editingTask) {
+      setTasks((prev) => prev.map((t) => (t.id === editingTask.id ? { ...t, ...payload } : t)));
+      pushToast({ title: 'Task updated', description: payload.title, type: 'success' });
+    } else {
+      const created = { ...payload, id: `t_${Date.now()}` };
+      setTasks((prev) => [created, ...prev]);
+      pushToast({ title: 'Task created', description: created.title, type: 'success' });
+    }
+    setEditingTask(null);
+    setTaskModalOpen(false);
+  };
+
+  const handleMoveTask = (taskId, nextStatus) => {
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target || target.status === nextStatus) return;
+    const prevStatus = target.status;
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: nextStatus } : t)));
+    pushToast({
+      title: `Moved to ${nextStatus}`,
+      description: target.title,
+      type: 'info',
+      undo: () => {
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: prevStatus } : t)));
+      }
+    });
+  };
+
+  const handleDeleteTask = (taskId) => {
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    pushToast({
+      title: 'Task removed',
+      description: target.title,
+      type: 'warning',
+      undo: () => setTasks((prev) => [target, ...prev])
+    });
+  };
+
+  // Project CRUD
+  const handleSaveProject = (payload) => {
+    if (editingProject) {
+      setProjects((prev) => prev.map((p) => (p.id === editingProject.id ? { ...p, ...payload } : p)));
+      pushToast({ title: 'Project updated', description: payload.name, type: 'success' });
+    } else {
+      const created = { ...payload, id: `p_${Date.now()}`, progress: payload.progress ?? 15 };
+      setProjects((prev) => [created, ...prev]);
+      pushToast({ title: 'Project created', description: created.name, type: 'success' });
+    }
+    setEditingProject(null);
+    setProjectModalOpen(false);
+  };
+
+  const handleDeleteProject = (projectId) => {
+    const target = projects.find((p) => p.id === projectId);
+    if (!target) return;
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    pushToast({
+      title: 'Project deleted',
+      description: target.name,
+      type: 'warning',
+      undo: () => setProjects((prev) => [target, ...prev])
+    });
+  };
+
+  const handleResetAll = () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (_) {}
+    setAccentColor('#3B82F6');
+    setWorkspaceName('Taskora Studio');
+    setCompactBoard(false);
+    setProjects(INITIAL_PROJECTS);
+    setTasks(INITIAL_TASKS);
+    setGoals(INITIAL_GOALS);
+    setDocs(INITIAL_DOCS);
+    setEvents(INITIAL_EVENTS);
+    setTeam(INITIAL_TEAM);
+    setNotifications(INITIAL_NOTIFICATIONS);
+    setSessionsCompleted(2);
+    setTimerSeconds(25 * 60);
+    setTimerRunning(false);
+    pushToast({ title: 'Demo data restored', description: 'Workspace reset to clean defaults.', type: 'info' });
+  };
+
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+    { id: 'projects', label: 'Projects', icon: 'projects', count: projects.length },
+    { id: 'tasks', label: 'Tasks', icon: 'tasks', count: tasks.length },
+    { id: 'kanban', label: 'Kanban', icon: 'kanban' },
+    { id: 'list', label: 'List', icon: 'list' },
+    { id: 'calendar', label: 'Calendar', icon: 'calendar' },
+    { id: 'goals', label: 'Goals', icon: 'goals' },
+    { id: 'docs', label: 'Notes / Docs', icon: 'docs' },
+    { id: 'team', label: 'Team', icon: 'team', count: team.length },
+    { id: 'analytics', label: 'Analytics', icon: 'analytics' },
+    { id: 'ai', label: 'AI Assistant', icon: 'ai' },
+    { id: 'notifications', label: 'Notifications', icon: 'bell', count: unreadCount || null },
+    { id: 'settings', label: 'Settings', icon: 'settings' }
+  ];
+
+  // Authentication & Workspace Session Screen
+  if (locked || !user) {
+    return (
+      <div style={accentStyle} className="min-h-screen bg-[#FAF9F6] text-[#1C1917] flex items-center justify-center p-4">
+        <AuthGateway
+          workspaceName={workspaceName}
+          onSignIn={(nextUser) => {
+            setUser(nextUser);
+            setLocked(false);
+            pushToast({ title: `Welcome, ${nextUser.name}`, description: `Role: ${nextUser.role}`, type: 'success' });
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={accentStyle}
+      className="min-h-screen w-full overflow-x-hidden bg-[#FAF9F6] text-[#1C1917] flex flex-col lg:flex-row pb-16 lg:pb-0"
+    >
+      {/* MOBILE & TABLET TOP BAR (< 1024px) */}
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E7E5E4] bg-white/95 backdrop-blur-sm px-3.5 sm:px-6 py-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            aria-label="Toggle navigation drawer"
+            onClick={() => setDrawerOpen(true)}
+            className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-2 text-[#1C1917] hover:bg-stone-100"
+          >
+            <Icon name="menu" className="w-4 h-4" />
+          </button>
+          <BrandMark workspaceName={workspaceName} />
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            aria-label="Open command palette"
+            onClick={() => setCommandPaletteOpen(true)}
+            className="rounded-xl border border-[#E7E5E4] bg-white p-2 text-[#57534E] hover:text-[#1C1917]"
+          >
+            <Icon name="search" className="w-4 h-4" />
+          </button>
+          <MagneticNewTaskButton
+            label="New Task"
+            onClick={() => {
+              setEditingTask(null);
+              setPresetTaskStatus('Backlog');
+              setTaskModalOpen(true);
+            }}
+          />
+        </div>
+      </header>
+
+      {/* MOBILE / TABLET SLIDE-OVER DRAWER */}
+      <AnimatePresence>
+        {drawerOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDrawerOpen(false)}
+              className="fixed inset-0 z-40 bg-stone-900/30 lg:hidden"
+            />
+            <motion.aside
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={SPRING_SNAPPY}
+              className="fixed inset-y-0 left-0 z-50 w-72 border-r border-[#E7E5E4] bg-white p-4 flex flex-col justify-between lg:hidden"
+            >
+              <div className="space-y-4 overflow-y-auto">
+                <div className="flex items-center justify-between pb-2 border-b border-[#E7E5E4]">
+                  <BrandMark workspaceName={workspaceName} />
+                  <button
+                    type="button"
+                    aria-label="Close navigation drawer"
+                    onClick={() => setDrawerOpen(false)}
+                    className="rounded-lg p-1.5 text-[#57534E] hover:bg-stone-100"
+                  >
+                    <Icon name="x" className="w-4 h-4" />
+                  </button>
+                </div>
+                <NavList
+                  items={navItems}
+                  activeId={activeModule}
+                  onSelect={(id) => {
+                    setActiveModule(id);
+                    setDrawerOpen(false);
+                  }}
+                />
+              </div>
+              <SessionFooter user={user} onLock={() => setLocked(true)} />
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* DESKTOP / LAPTOP SIDEBAR (>= 1024px) */}
+      <aside
+        className={`hidden lg:flex flex-col justify-between border-r border-[#E7E5E4] bg-white shrink-0 sticky top-0 h-screen transition-all duration-200 ${
+          sidebarCollapsed ? 'w-20' : 'w-64'
+        }`}
+      >
+        <div className="flex flex-col h-full overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-4 border-b border-[#E7E5E4]">
+            {!sidebarCollapsed ? (
+              <BrandMark workspaceName={workspaceName} />
+            ) : (
+              <div
+                style={{ backgroundColor: 'var(--accent)' }}
+                className="mx-auto flex h-8 w-8 items-center justify-center rounded-xl text-xs font-bold text-white"
+              >
+                T
+              </div>
+            )}
+            <button
+              type="button"
+              aria-label="Toggle sidebar width"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              className="rounded-lg p-1.5 text-[#57534E] hover:bg-stone-100"
+            >
+              <Icon
+                name="chevronLeft"
+                className={`w-4 h-4 transition-transform ${sidebarCollapsed ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-3 py-3">
+            <NavList
+              items={navItems}
+              activeId={activeModule}
+              collapsed={sidebarCollapsed}
+              onSelect={setActiveModule}
+            />
+          </div>
+
+          <div className="p-3 border-t border-[#E7E5E4]">
+            <SessionFooter user={user} collapsed={sidebarCollapsed} onLock={() => setLocked(true)} />
+          </div>
+        </div>
+      </aside>
+
+      {/* MAIN COLUMN */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* DESKTOP TOP HEADER */}
+        <header className="hidden lg:flex sticky top-0 z-20 items-center justify-between gap-4 border-b border-[#E7E5E4] bg-[#FAF9F6]/95 backdrop-blur-sm px-6 xl:px-8 py-3">
+          <div className="flex items-center gap-2 text-xs min-w-0">
+            <span className="font-semibold text-[#1C1917] truncate">{workspaceName}</span>
+            <Icon name="chevronRight" className="w-3.5 h-3.5 text-[#57534E] shrink-0" />
+            <span style={{ color: 'var(--accent)' }} className="font-semibold capitalize shrink-0">
+              {activeModule === 'ai' ? 'AI Assistant' : activeModule}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Focus Timer Pill */}
+            <div className="flex items-center gap-1.5 rounded-xl border border-[#E7E5E4] bg-white px-2.5 py-1.5 text-xs">
+              <Icon name="timer" className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+              <span className="font-mono font-semibold tabular-nums text-[#1C1917]">{formattedClock}</span>
+              <button
+                type="button"
+                aria-label={timerRunning ? 'Pause timer' : 'Start timer'}
+                onClick={() => setTimerRunning((r) => !r)}
+                className="rounded p-0.5 text-[#57534E] hover:bg-stone-100"
+              >
+                <Icon name={timerRunning ? 'pause' : 'play'} className="w-3 h-3" />
+              </button>
+            </div>
+
+            {/* Search / Command Trigger */}
+            <div className="relative">
+              <Icon
+                name="search"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#57534E]"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search or press Ctrl+K..."
+                aria-label="Filter workspace items"
+                className="w-48 xl:w-60 rounded-xl border border-[#E7E5E4] bg-white pl-8 pr-12 py-1.5 text-xs text-[#1C1917] placeholder:text-[#57534E]/70 focus:border-[var(--accent)] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-[#E7E5E4] bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] font-mono text-[#57534E]"
+              >
+                ⌘K
+              </button>
+            </div>
+
+            {/* Notification Bell */}
+            <button
+              type="button"
+              aria-label="Open notifications"
+              onClick={() => setActiveModule('notifications')}
+              className="relative rounded-xl border border-[#E7E5E4] bg-white p-2 text-[#57534E] hover:text-[#1C1917]"
+            >
+              <Icon name="bell" className="w-4 h-4" />
+              {unreadCount > 0 && (
+                <span
+                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white tabular-nums"
+                >
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {/* Signature Interaction 2: Magnetic Morphing CTA */}
+            <MagneticNewTaskButton
+              label="New Task"
+              onClick={() => {
+                setEditingTask(null);
+                setPresetTaskStatus('Backlog');
+                setTaskModalOpen(true);
+              }}
+            />
+          </div>
+        </header>
+
+        {/* ACTIVE MODULE CANVAS */}
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-5">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeModule}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+            >
+              {activeModule === 'dashboard' && (
+                <DashboardView
+                  user={user}
+                  tasks={tasks}
+                  projects={projects}
+                  goals={goals}
+                  searchQuery={searchQuery}
+                  formattedClock={formattedClock}
+                  timerRunning={timerRunning}
+                  sessionsCompleted={sessionsCompleted}
+                  onToggleTimer={() => setTimerRunning((r) => !r)}
+                  onResetTimer={() => {
+                    setTimerRunning(false);
+                    setTimerSeconds(25 * 60);
+                  }}
+                  onQuickAdd={(title) => {
+                    handleSaveTask({
+                      title,
+                      projectId: projects[0]?.id || 'p1',
+                      status: 'Backlog',
+                      priority: 'Medium',
+                      assigneeId: user.id,
+                      dueDate: '2026-12-09',
+                      description: 'Quick-captured from Dashboard.',
+                      subtasks: []
+                    });
+                  }}
+                  onToggleDone={(task) =>
+                    handleMoveTask(task.id, task.status === 'Done' ? 'In Progress' : 'Done')
+                  }
+                  onNavigate={setActiveModule}
+                />
+              )}
+
+              {activeModule === 'projects' && (
+                <ProjectsView
+                  projects={projects}
+                  tasks={tasks}
+                  team={team}
+                  searchQuery={searchQuery}
+                  onNew={() => {
+                    setEditingProject(null);
+                    setProjectModalOpen(true);
+                  }}
+                  onEdit={(proj) => {
+                    setEditingProject(proj);
+                    setProjectModalOpen(true);
+                  }}
+                  onDelete={handleDeleteProject}
+                />
+              )}
+
+              {activeModule === 'tasks' && (
+                <TasksView
+                  tasks={tasks}
+                  projects={projects}
+                  team={team}
+                  searchQuery={searchQuery}
+                  onNew={() => {
+                    setEditingTask(null);
+                    setPresetTaskStatus('Backlog');
+                    setTaskModalOpen(true);
+                  }}
+                  onEdit={(task) => {
+                    setEditingTask(task);
+                    setTaskModalOpen(true);
+                  }}
+                  onDelete={handleDeleteTask}
+                  onToggleDone={(task) =>
+                    handleMoveTask(task.id, task.status === 'Done' ? 'In Progress' : 'Done')
+                  }
+                />
+              )}
+
+              {activeModule === 'kanban' && (
+                <KanbanView
+                  tasks={tasks}
+                  projects={projects}
+                  team={team}
+                  searchQuery={searchQuery}
+                  compact={compactBoard}
+                  onMoveTask={handleMoveTask}
+                  onEditTask={(task) => {
+                    setEditingTask(task);
+                    setTaskModalOpen(true);
+                  }}
+                  onDeleteTask={handleDeleteTask}
+                  onAddInColumn={(col) => {
+                    setEditingTask(null);
+                    setPresetTaskStatus(col);
+                    setTaskModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activeModule === 'list' && (
+                <ListView
+                  tasks={tasks}
+                  projects={projects}
+                  searchQuery={searchQuery}
+                  onMoveTask={handleMoveTask}
+                  onEditTask={(task) => {
+                    setEditingTask(task);
+                    setTaskModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activeModule === 'calendar' && (
+                <CalendarView
+                  tasks={tasks}
+                  events={events}
+                  onAddEvent={(ev) => {
+                    setEvents((prev) => [...prev, { ...ev, id: `e_${Date.now()}` }]);
+                    pushToast({ title: 'Calendar event added', description: ev.title, type: 'success' });
+                  }}
+                  onAddTaskForDate={(dateStr) => {
+                    setEditingTask(null);
+                    setPresetTaskDate(dateStr);
+                    setTaskModalOpen(true);
+                  }}
+                />
+              )}
+
+              {activeModule === 'goals' && (
+                <GoalsView
+                  goals={goals}
+                  onUpdateKR={(goalId, krId, nextVal) => {
+                    setGoals((prev) =>
+                      prev.map((g) => {
+                        if (g.id !== goalId) return g;
+                        return {
+                          ...g,
+                          keyResults: g.keyResults.map((kr) =>
+                            kr.id === krId ? { ...kr, current: nextVal } : kr
+                          )
+                        };
+                      })
+                    );
+                  }}
+                  onAddGoal={(newGoal) => {
+                    setGoals((prev) => [{ ...newGoal, id: `g_${Date.now()}` }, ...prev]);
+                    pushToast({ title: 'Objective created', description: newGoal.title, type: 'success' });
+                  }}
+                />
+              )}
+
+              {activeModule === 'docs' && (
+                <DocsView
+                  docs={docs}
+                  onUpdateDoc={(updated) =>
+                    setDocs((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
+                  }
+                  onCreateDoc={(created) => {
+                    setDocs((prev) => [created, ...prev]);
+                    pushToast({ title: 'Document created', description: created.title, type: 'success' });
+                  }}
+                />
+              )}
+
+              {activeModule === 'team' && (
+                <TeamView
+                  team={team}
+                  tasks={tasks}
+                  onAddMember={(member) => {
+                    setTeam((prev) => [...prev, { ...member, id: `u_${Date.now()}` }]);
+                    pushToast({ title: 'Member added', description: member.name, type: 'success' });
+                  }}
+                />
+              )}
+
+              {activeModule === 'analytics' && (
+                <AnalyticsView
+                  tasks={tasks}
+                  projects={projects}
+                  sessionsCompleted={sessionsCompleted}
+                />
+              )}
+
+              {activeModule === 'ai' && (
+                <AIAssistantView
+                  user={user}
+                  tasks={tasks}
+                  projects={projects}
+                  onCreateTaskFromAI={(title, priority) => {
+                    handleSaveTask({
+                      title,
+                      projectId: projects[0]?.id || 'p1',
+                      status: 'Backlog',
+                      priority: priority || 'High',
+                      assigneeId: user.id,
+                      dueDate: '2026-12-08',
+                      description: 'Suggested by Taskora AI Assistant.',
+                      subtasks: []
+                    });
+                  }}
+                />
+              )}
+
+              {activeModule === 'notifications' && (
+                <NotificationsView
+                  notifications={notifications}
+                  onMarkRead={(id) =>
+                    setNotifications((prev) =>
+                      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
+                    )
+                  }
+                  onMarkAllRead={() => {
+                    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+                    pushToast({ title: 'All notifications read', type: 'info' });
+                  }}
+                  onClearAll={() => {
+                    setNotifications([]);
+                    pushToast({ title: 'Notifications cleared', type: 'info' });
+                  }}
+                  onOpenModule={setActiveModule}
+                />
+              )}
+
+              {activeModule === 'settings' && (
+                <SettingsView
+                  accentColor={accentColor}
+                  onSelectAccent={(hex) => {
+                    setAccentColor(hex);
+                    pushToast({ title: 'Accent updated', description: `Active swatch: ${hex}`, type: 'success' });
+                  }}
+                  workspaceName={workspaceName}
+                  onChangeWorkspaceName={setWorkspaceName}
+                  compactBoard={compactBoard}
+                  onToggleCompact={setCompactBoard}
+                  onExportJson={() => {
+                    try {
+                      const dataStr = JSON.stringify(
+                        { workspaceName, accentColor, projects, tasks, goals, docs, events, team },
+                        null,
+                        2
+                      );
+                      const blob = new Blob([dataStr], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'taskora-workspace.json';
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      pushToast({ title: 'Workspace exported', description: 'Saved taskora-workspace.json', type: 'success' });
+                    } catch (_) {}
+                  }}
+                  onImportJson={(rawText) => {
+                    try {
+                      const parsed = JSON.parse(rawText);
+                      if (Array.isArray(parsed.tasks)) setTasks(parsed.tasks);
+                      if (Array.isArray(parsed.projects)) setProjects(parsed.projects);
+                      if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
+                      if (Array.isArray(parsed.docs)) setDocs(parsed.docs);
+                      if (typeof parsed.workspaceName === 'string') setWorkspaceName(parsed.workspaceName);
+                      if (typeof parsed.accentColor === 'string') setAccentColor(parsed.accentColor);
+                      pushToast({ title: 'Workspace imported', description: 'State restored from JSON.', type: 'success' });
+                    } catch (_) {
+                      pushToast({ title: 'Invalid JSON', description: 'Could not parse backup file.', type: 'warning' });
+                    }
+                  }}
+                  onResetAll={handleResetAll}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+
+      {/* MOBILE & TABLET BOTTOM NAVIGATION BAR (< 1024px) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-[#E7E5E4] bg-white/95 backdrop-blur-sm py-1.5 px-2"
+      >
+        {[
+          { id: 'dashboard', label: 'Home', icon: 'dashboard' },
+          { id: 'kanban', label: 'Board', icon: 'kanban' },
+          { id: 'tasks', label: 'Tasks', icon: 'tasks' },
+          { id: 'ai', label: 'AI', icon: 'ai' },
+          { id: 'settings', label: 'Settings', icon: 'settings' }
+        ].map((tab) => {
+          const isAct = activeModule === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveModule(tab.id)}
+              style={isAct ? { color: 'var(--accent)' } : undefined}
+              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold ${
+                isAct ? '' : 'text-[#57534E]'
+              }`}
+            >
+              <Icon name={tab.icon} className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* SIGNATURE INTERACTION 1: COMMAND PALETTE MODAL */}
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        tasks={tasks}
+        projects={projects}
+        navItems={navItems}
+        onSelectModule={(mod) => {
+          setActiveModule(mod);
+          setCommandPaletteOpen(false);
+        }}
+        onCreateTask={() => {
+          setCommandPaletteOpen(false);
+          setEditingTask(null);
+          setTaskModalOpen(true);
+        }}
+        onSelectAccent={(hex) => {
+          setAccentColor(hex);
+          setCommandPaletteOpen(false);
+          pushToast({ title: 'Accent switched', description: hex, type: 'success' });
+        }}
+      />
+
+      {/* TASK CREATE / EDIT MODAL WITH LIVE VALIDATION & SUBTASKS */}
+      <TaskModal
+        open={taskModalOpen}
+        onClose={() => {
+          setTaskModalOpen(false);
+          setEditingTask(null);
+        }}
+        initialTask={editingTask}
+        defaultStatus={presetTaskStatus}
+        defaultDate={presetTaskDate}
+        projects={projects}
+        team={team}
+        onSave={handleSaveTask}
+      />
+
+      {/* PROJECT CREATE / EDIT MODAL WITH LIVE VALIDATION */}
+      <ProjectModal
+        open={projectModalOpen}
+        onClose={() => {
+          setProjectModalOpen(false);
+          setEditingProject(null);
+        }}
+        initialProject={editingProject}
+        team={team}
+        onSave={handleSaveProject}
+      />
+
+      {/* SIGNATURE INTERACTION 7: STACKED TOASTS */}
+      <div
+        aria-live="polite"
+        className="fixed bottom-16 lg:bottom-5 right-4 z-50 flex flex-col gap-2 w-full max-w-xs sm:max-w-sm pointer-events-none"
+      >
+        <AnimatePresence initial={false}>
+          {toasts.map((toast) => (
+            <motion.div
+              key={toast.id}
+              layout
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 32, scale: 0.95 }}
+              transition={SPRING_SNAPPY}
+              className="pointer-events-auto rounded-xl border border-[#E7E5E4] bg-white p-3.5 shadow-lg"
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#1C1917]">{toast.title}</p>
+                  {toast.description && (
+                    <p className="mt-0.5 text-[11px] text-[#57534E] truncate">{toast.description}</p>
+                  )}
+                  {typeof toast.undo === 'function' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toast.undo();
+                        dismissToast(toast.id);
+                      }}
+                      style={{ color: 'var(--accent)' }}
+                      className="mt-1.5 text-[11px] font-bold hover:underline"
+                    >
+                      Undo
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close toast"
+                  onClick={() => dismissToast(toast.id)}
+                  className="rounded p-0.5 text-[#57534E] hover:bg-stone-100"
+                >
+                  <Icon name="x" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// SIDEBAR & AUTH COMPONENTS
+// ============================================================================
+function BrandMark({ workspaceName }) {
+  return (
+    <div className="flex items-center gap-2.5 min-w-0">
+      <div
+        style={{ backgroundColor: 'var(--accent)' }}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+      >
+        <Icon name="kanban" className="w-4 h-4 text-white" />
+      </div>
+      <div className="leading-tight min-w-0">
+        <span className="block text-sm font-bold tracking-tight text-[#1C1917]">Taskora</span>
+        <span className="block text-[11px] text-[#57534E] truncate">{workspaceName}</span>
+      </div>
+    </div>
+  );
+}
+
+function NavList({ items, activeId, collapsed = false, onSelect }) {
+  return (
+    <div className="space-y-0.5">
+      {items.map((item) => {
+        const active = activeId === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onSelect(item.id)}
+            title={collapsed ? item.label : undefined}
+            className={`relative w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition-colors ${
+              active ? 'text-[#1C1917] font-semibold' : 'text-[#57534E] hover:bg-stone-100/80 hover:text-[#1C1917]'
+            }`}
+          >
+            {active && (
+              <motion.span
+                layoutId="taskora-active-nav"
+                transition={SPRING_SNAPPY}
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  borderColor: 'var(--accent-border)'
+                }}
+                className="absolute inset-0 rounded-xl border"
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+              <Icon
+                name={item.icon}
+                className="w-4 h-4 shrink-0"
+                style={{ color: active ? 'var(--accent)' : undefined }}
+              />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </span>
+            {!collapsed && item.count !== undefined && item.count !== null && (
+              <span className="relative z-10 rounded-md bg-[#FAF9F6] border border-[#E7E5E4] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#57534E]">
+                {item.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SessionFooter({ user, collapsed = false, onLock }) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-2">
+      <div className="flex items-center gap-2 min-w-0">
+        <div
+          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
+        >
+          {user.avatar || 'AK'}
+        </div>
+        {!collapsed && (
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#1C1917] truncate">{user.name}</p>
+            <p className="text-[10px] text-[#57534E] truncate">{user.role}</p>
+          </div>
+        )}
+      </div>
+      {!collapsed && (
+        <button
+          type="button"
+          aria-label="Lock workspace"
+          onClick={onLock}
+          className="rounded-lg p-1.5 text-[#57534E] hover:bg-white hover:text-[#1C1917]"
+        >
+          <Icon name="lock" className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AuthGateway({ workspaceName, onSignIn }) {
+  const [name, setName] = useState('Ankit Kanojia');
+  const [email, setEmail] = useState('ankit@taskora.in');
+  const [role, setRole] = useState('Owner');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const cleanName = name.trim() || 'Ankit Kanojia';
+    const initials = cleanName
+      .split(' ')
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+    onSignIn({
+      id: 'u1',
+      name: cleanName,
+      email: email.trim() || 'ankit@taskora.in',
+      role,
+      avatar: initials || 'AK'
+    });
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={SPRING_SNAPPY}
+      className="w-full max-w-md rounded-2xl border border-[#E7E5E4] bg-white p-6 sm:p-8 shadow-md space-y-5"
+    >
+      <div className="flex items-center justify-between">
+        <BrandMark workspaceName={workspaceName} />
+        <span className="rounded-full bg-[#FAF9F6] border border-[#E7E5E4] px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]">
+          Workspace Session
+        </span>
+      </div>
+
+      <div>
+        <h1 className="text-xl font-bold text-[#1C1917]">Sign in to Taskora</h1>
+        <p className="mt-1 text-xs text-[#57534E]">
+          Instant demo access is pre-configured for Ankit Kanojia, or customize your session below.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={() =>
+          onSignIn({
+            id: 'u1',
+            name: 'Ankit Kanojia',
+            email: 'ankit@taskora.in',
+            role: 'Owner',
+            avatar: 'AK'
+          })
+        }
+        style={{ backgroundColor: 'var(--accent)' }}
+        className="w-full rounded-xl py-2.5 text-xs font-bold text-white shadow-xs hover:opacity-95"
+      >
+        Demo Sign-In as Ankit Kanojia →
+      </button>
+
+      <form onSubmit={handleSubmit} className="space-y-3 pt-2 border-t border-[#E7E5E4]">
+        <div>
+          <label className="text-xs font-semibold text-[#1C1917]">Display Name</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917]"
+          />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-[#1C1917]">Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917]"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-[#1C1917]">Role</label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917]"
+            >
+              <option value="Owner">Owner</option>
+              <option value="Admin">Admin</option>
+              <option value="Member">Member</option>
+            </select>
+          </div>
+        </div>
+        <button
+          type="submit"
+          className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-100"
+        >
+          Continue with Custom Session
+        </button>
+      </form>
+    </motion.div>
+  );
+}
+
+// ============================================================================
+// MODULE 1: DASHBOARD (Animated Data Cards, Focus Pomodoro, Quick Capture)
+// ============================================================================
+function DashboardView({
+  user,
+  tasks,
+  projects,
+  goals,
+  searchQuery,
+  formattedClock,
+  timerRunning,
+  sessionsCompleted,
+  onToggleTimer,
+  onResetTimer,
+  onQuickAdd,
+  onToggleDone,
+  onNavigate
+}) {
+  const [quickTitle, setQuickTitle] = useState('');
+
+  const openCount = tasks.filter((t) => t.status !== 'Done').length;
+  const doneCount = tasks.filter((t) => t.status === 'Done').length;
+  const budgetTotal = projects.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+
+  const avgGoalPct = useMemo(() => {
+    if (!goals.length) return 0;
+    const goalScores = goals.map((g) => {
+      const krs = Array.isArray(g.keyResults) ? g.keyResults : [];
+      if (!krs.length) return 0;
+      const avg =
+        krs.reduce((acc, kr) => acc + Math.min(100, ((Number(kr.current) || 0) / (Number(kr.target) || 1)) * 100), 0) /
+        krs.length;
+      return avg;
+    });
+    return Math.round(goalScores.reduce((a, b) => a + b, 0) / goalScores.length);
+  }, [goals]);
+
+  const kpis = [
+    { label: 'Open Tasks', value: String(openCount), sub: `${doneCount} completed`, mod: 'tasks' },
+    { label: 'Project Budget', value: formatINR(budgetTotal), sub: `${projects.length} projects`, mod: 'projects' },
+    { label: 'OKR Progress', value: `${avgGoalPct}%`, sub: `${goals.length} active objectives`, mod: 'goals' },
+    { label: 'Focus Sessions', value: String(sessionsCompleted), sub: '25m deep blocks', mod: 'analytics' }
+  ];
+
+  const visibleTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => !q || String(t.title).toLowerCase().includes(q)).slice(0, 6);
+  }, [tasks, searchQuery]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+            Editorial Overview
+          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
+            Welcome back, {user.name}
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('kanban')}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-50"
+          >
+            Open Kanban
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('ai')}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-50"
+          >
+            AI Assistant
+          </button>
+        </div>
+      </div>
+
+      {/* Signature Interaction 6: Animated Data Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {kpis.map((kpi, idx) => (
+          <motion.button
+            key={kpi.label}
+            type="button"
+            onClick={() => onNavigate(kpi.mod)}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...SPRING_SNAPPY, delay: idx * 0.04 }}
+            whileHover={{ y: -3 }}
+            className="text-left rounded-2xl border border-[#E7E5E4] bg-white p-4 sm:p-5 shadow-[0_2px_8px_rgba(28,25,23,0.03)] hover:border-stone-300 transition-colors"
+          >
+            <p className="text-xs font-medium text-[#57534E]">{kpi.label}</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#1C1917]">{kpi.value}</p>
+            <p className="mt-1 text-[11px] text-[#57534E]">{kpi.sub}</p>
+          </motion.button>
+        ))}
+      </div>
+
+      {/* Focus Pomodoro Timer + Quick Capture */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-5 rounded-2xl border border-[#E7E5E4] bg-white p-5 flex flex-col justify-between gap-4 shadow-[0_2px_8px_rgba(28,25,23,0.03)]">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Icon name="timer" className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <h2 className="text-sm font-bold text-[#1C1917]">Focus Timer</h2>
+            </div>
+            <span className="rounded-full bg-[#FAF9F6] border border-[#E7E5E4] px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-[#57534E]">
+              {sessionsCompleted} done
+            </span>
+          </div>
+
+          <div className="py-2 text-center">
+            <p className="text-4xl font-mono font-bold tabular-nums text-[#1C1917]">{formattedClock}</p>
+            <p className="mt-1 text-xs text-[#57534E]">25-minute deep work sprint</p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleTimer}
+              style={{ backgroundColor: 'var(--accent)' }}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold text-white"
+            >
+              <Icon name={timerRunning ? 'pause' : 'play'} className="w-3.5 h-3.5" />
+              <span>{timerRunning ? 'Pause' : 'Start Focus'}</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Reset focus timer"
+              onClick={onResetTimer}
+              className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-2 text-[#57534E] hover:text-[#1C1917]"
+            >
+              <Icon name="reset" className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Task Capture & Recent Tasks */}
+        <div className="lg:col-span-7 rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-4 shadow-[0_2px_8px_rgba(28,25,23,0.03)]">
+          <h2 className="text-sm font-bold text-[#1C1917]">Quick Task Capture</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (quickTitle.trim().length < 3) return;
+              onQuickAdd(quickTitle.trim());
+              setQuickTitle('');
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={quickTitle}
+              onChange={(e) => setQuickTitle(e.target.value)}
+              placeholder="Capture a task quickly (min 3 chars)..."
+              className="flex-1 rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3.5 py-2 text-xs text-[#1C1917] focus:border-[var(--accent)] focus:bg-white focus:outline-none"
+            />
+            <button
+              type="submit"
+              style={{ backgroundColor: 'var(--accent)' }}
+              className="rounded-xl px-4 py-2 text-xs font-semibold text-white shrink-0"
+            >
+              Add
+            </button>
+          </form>
+
+          <div className="divide-y divide-[#E7E5E4]">
+            {visibleTasks.map((task) => {
+              const isDone = task.status === 'Done';
+              return (
+                <div key={task.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onToggleDone(task)}
+                    className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                  >
+                    <span
+                      style={isDone ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        isDone ? 'text-white' : 'border-stone-300 bg-white text-transparent'
+                      }`}
+                    >
+                      <Icon name="check" className="w-3 h-3" />
+                    </span>
+                    <span
+                      className={`text-xs font-medium truncate ${
+                        isDone ? 'line-through text-[#57534E]' : 'text-[#1C1917]'
+                      }`}
+                    >
+                      {task.title}
+                    </span>
+                  </button>
+                  <PriorityBadge priority={task.priority} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 2: PROJECTS (CRUD, Status Filter, Budget ₹, Progress, Tag)
+// ============================================================================
+function ProjectsView({ projects, tasks, team, searchQuery, onNew, onEdit, onDelete }) {
+  const [statusFilter, setStatusFilter] = useState('All');
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return projects.filter((p) => {
+      const okStatus = statusFilter === 'All' || p.status === statusFilter;
+      const okSearch = !q || String(p.name).toLowerCase().includes(q) || String(p.tag).toLowerCase().includes(q);
+      return okStatus && okSearch;
+    });
+  }, [projects, statusFilter, searchQuery]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Projects</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Create, filter, and track budgets, tags, and progress.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter projects by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3 py-2 text-xs font-medium text-[#1C1917]"
+          >
+            <option value="All">All Statuses</option>
+            <option value="Active">Active</option>
+            <option value="Planning">Planning</option>
+          </select>
+          <button
+            type="button"
+            onClick={onNew}
+            style={{ backgroundColor: 'var(--accent)' }}
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white"
+          >
+            <Icon name="plus" className="w-3.5 h-3.5" />
+            <span>New Project</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {filtered.map((proj) => {
+          const lead = team.find((m) => m.id === proj.leadId);
+          const count = tasks.filter((t) => t.projectId === proj.id).length;
+          return (
+            <div
+              key={proj.id}
+              className="rounded-2xl border border-[#E7E5E4] bg-white p-5 shadow-[0_2px_8px_rgba(28,25,23,0.03)] flex flex-col justify-between gap-4"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="rounded-md bg-[#FAF9F6] border border-[#E7E5E4] px-2 py-0.5 text-[10px] font-semibold text-[#57534E]">
+                    {proj.tag || 'General'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <StatusBadge status={proj.status} />
+                    <button
+                      type="button"
+                      aria-label={`Edit ${proj.name}`}
+                      onClick={() => onEdit(proj)}
+                      className="rounded p-1 text-[#57534E] hover:bg-stone-100"
+                    >
+                      <Icon name="edit" className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${proj.name}`}
+                      onClick={() => onDelete(proj.id)}
+                      className="rounded p-1 text-[#57534E] hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Icon name="trash" className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <h3 className="mt-2.5 text-base font-bold text-[#1C1917]">{proj.name}</h3>
+                <p className="mt-1 text-xs text-[#57534E] line-clamp-2">{proj.description}</p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-[#57534E]">Progress</span>
+                    <span className="font-semibold tabular-nums text-[#1C1917]">{proj.progress}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
+                    <div
+                      style={{ width: `${Math.min(100, Math.max(0, proj.progress))}%`, backgroundColor: 'var(--accent)' }}
+                      className="h-full rounded-full transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2.5 border-t border-[#E7E5E4] text-xs">
+                  <span className="font-bold tabular-nums text-[#1C1917]">{formatINR(proj.budget)}</span>
+                  <span className="text-[#57534E] tabular-nums">
+                    {count} tasks • {lead ? lead.name.split(' ')[0] : 'Lead'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 3: TASKS (Searchable/Filterable List + Modal with Subtasks)
+// ============================================================================
+function TasksView({ tasks, projects, team, searchQuery, onNew, onEdit, onDelete, onToggleDone }) {
+  const [priorityFilter, setPriorityFilter] = useState('All');
+
+  const list = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => {
+      const okPrio = priorityFilter === 'All' || t.priority === priorityFilter;
+      const okQ = !q || String(t.title).toLowerCase().includes(q);
+      return okPrio && okQ;
+    });
+  }, [tasks, priorityFilter, searchQuery]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Tasks</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Manage deliverables, subtasks, priorities, and due dates.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Filter by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3 py-2 text-xs font-medium text-[#1C1917]"
+          >
+            <option value="All">All Priorities</option>
+            <option value="Urgent">Urgent</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+          <button
+            type="button"
+            onClick={onNew}
+            style={{ backgroundColor: 'var(--accent)' }}
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white"
+          >
+            <Icon name="plus" className="w-3.5 h-3.5" />
+            <span>Add Task</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-2.5">
+        {list.map((task) => {
+          const proj = projects.find((p) => p.id === task.projectId);
+          const assignee = team.find((u) => u.id === task.assigneeId);
+          const subs = Array.isArray(task.subtasks) ? task.subtasks : [];
+          const doneSubs = subs.filter((s) => s.done).length;
+          const isDone = task.status === 'Done';
+
+          return (
+            <div
+              key={task.id}
+              className="rounded-2xl border border-[#E7E5E4] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_4px_rgba(28,25,23,0.02)]"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <button
+                  type="button"
+                  aria-label={`Toggle task ${task.title}`}
+                  onClick={() => onToggleDone(task)}
+                  style={isDone ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}
+                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                    isDone ? 'text-white' : 'border-stone-300 bg-white text-transparent'
+                  }`}
+                >
+                  <Icon name="check" className="w-3 h-3" />
+                </button>
+                <div className="min-w-0">
+                  <p className={`text-sm font-semibold ${isDone ? 'line-through text-[#57534E]' : 'text-[#1C1917]'}`}>
+                    {task.title}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#57534E]">
+                    <span>{proj?.name || 'Workspace'}</span>
+                    <span>•</span>
+                    <span className="tabular-nums">Due {task.dueDate}</span>
+                    {subs.length > 0 && (
+                      <>
+                        <span>•</span>
+                        <span className="tabular-nums font-medium">
+                          Subtasks {doneSubs}/{subs.length}
+                        </span>
+                      </>
+                    )}
+                    {assignee && (
+                      <>
+                        <span>•</span>
+                        <span>{assignee.name}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <PriorityBadge priority={task.priority} />
+                <StatusBadge status={task.status} />
+                <button
+                  type="button"
+                  aria-label="Edit task"
+                  onClick={() => onEdit(task)}
+                  className="rounded-lg p-1.5 text-[#57534E] hover:bg-stone-100"
+                >
+                  <Icon name="edit" className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Delete task"
+                  onClick={() => onDelete(task.id)}
+                  className="rounded-lg p-1.5 text-[#57534E] hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Icon name="trash" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 4: KANBAN (4 Columns + FLIP layoutId + HTML5 Drag + Stage Buttons)
+// ============================================================================
+function KanbanView({
+  tasks,
+  projects,
+  team,
+  searchQuery,
+  compact,
+  onMoveTask,
+  onEditTask,
+  onDeleteTask,
+  onAddInColumn
+}) {
+  const [draggingId, setDraggingId] = useState(null);
+  const [overCol, setOverCol] = useState(null);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tasks.filter((t) => !q || String(t.title).toLowerCase().includes(q));
+  }, [tasks, searchQuery]);
+
+  return (
+    <div className="space-y-5">
+      <div className="border-b border-[#E7E5E4] pb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Kanban Board</h1>
+        <p className="text-xs sm:text-sm text-[#57534E]">
+          Drag cards or tap stage arrows to animate cards with FLIP spring physics.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
+        {COLUMNS.map((col, colIdx) => {
+          const colTasks = filtered.filter((t) => t.status === col);
+          const prevCol = COLUMNS[colIdx - 1];
+          const nextCol = COLUMNS[colIdx + 1];
+          const isOver = overCol === col;
+
+          return (
+            <div
+              key={col}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (overCol !== col) setOverCol(col);
+              }}
+              onDragLeave={() => setOverCol(null)}
+              onDrop={(e) => {
+                e.preventDefault();
+                const droppedId = e.dataTransfer.getData('text/plain') || draggingId;
+                if (droppedId) onMoveTask(droppedId, col);
+                setDraggingId(null);
+                setOverCol(null);
+              }}
+              style={
+                isOver
+                  ? { borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }
+                  : undefined
+              }
+              className="rounded-2xl border border-[#E7E5E4] bg-[#F5F4F0]/80 p-3 min-h-[360px] transition-colors"
+            >
+              <div className="flex items-center justify-between px-1 pb-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#1C1917]">{col}</h2>
+                  <span className="rounded-md bg-white border border-[#E7E5E4] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#57534E]">
+                    {colTasks.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Add task in ${col}`}
+                  onClick={() => onAddInColumn(col)}
+                  className="rounded-lg p-1 text-[#57534E] hover:bg-white hover:text-[#1C1917]"
+                >
+                  <Icon name="plus" className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                <AnimatePresence>
+                  {colTasks.map((task) => {
+                    const proj = projects.find((p) => p.id === task.projectId);
+                    const assignee = team.find((u) => u.id === task.assigneeId);
+
+                    return (
+                      <motion.div
+                        key={task.id}
+                        layout
+                        layoutId={`flip-card-${task.id}`}
+                        initial={{ opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.94 }}
+                        transition={SPRING_SNAPPY}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggingId(task.id);
+                          try {
+                            e.dataTransfer.setData('text/plain', task.id);
+                          } catch (_) {}
+                        }}
+                        onDragEnd={() => {
+                          setDraggingId(null);
+                          setOverCol(null);
+                        }}
+                        className={`rounded-xl border border-[#E7E5E4] bg-white shadow-[0_2px_6px_rgba(28,25,23,0.03)] cursor-grab active:cursor-grabbing ${
+                          compact ? 'p-2.5' : 'p-3.5'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-medium text-[#57534E] truncate">
+                            {proj?.name || 'General'}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label="Edit task"
+                              onClick={() => onEditTask(task)}
+                              className="rounded p-1 text-[#57534E] hover:bg-stone-100"
+                            >
+                              <Icon name="edit" className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Delete task"
+                              onClick={() => onDeleteTask(task.id)}
+                              className="rounded p-1 text-[#57534E] hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Icon name="trash" className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="mt-1 text-xs font-semibold text-[#1C1917] leading-snug">
+                          {task.title}
+                        </p>
+
+                        {!compact && task.description && (
+                          <p className="mt-1 text-[11px] text-[#57534E] line-clamp-2">{task.description}</p>
+                        )}
+
+                        <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[#E7E5E4]">
+                          <div className="flex items-center gap-1.5">
+                            <PriorityBadge priority={task.priority} />
+                            {assignee && (
+                              <span className="rounded bg-[#FAF9F6] border border-[#E7E5E4] px-1.5 py-0.5 text-[10px] font-bold text-[#1C1917]">
+                                {assignee.avatar}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {prevCol && (
+                              <button
+                                type="button"
+                                aria-label={`Move to ${prevCol}`}
+                                onClick={() => onMoveTask(task.id, prevCol)}
+                                className="rounded border border-[#E7E5E4] p-1 text-[#57534E] hover:bg-stone-100"
+                              >
+                                <Icon name="chevronLeft" className="w-3 h-3" />
+                              </button>
+                            )}
+                            {nextCol && (
+                              <button
+                                type="button"
+                                aria-label={`Move to ${nextCol}`}
+                                onClick={() => onMoveTask(task.id, nextCol)}
+                                style={{ color: 'var(--accent)' }}
+                                className="rounded border border-[#E7E5E4] bg-[#FAF9F6] p-1 hover:bg-stone-100"
+                              >
+                                <Icon name="chevronRight" className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 5: LIST VIEW (Sortable, Filterable Table with Inline Status)
+// ============================================================================
+function ListView({ tasks, projects, searchQuery, onMoveTask, onEditTask }) {
+  const [sortField, setSortField] = useState('dueDate');
+
+  const rows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = tasks.filter((t) => !q || String(t.title).toLowerCase().includes(q));
+    return [...list].sort((a, b) => String(a[sortField] || '').localeCompare(String(b[sortField] || '')));
+  }, [tasks, searchQuery, sortField]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">List View</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Sort by due date or priority and switch status inline.</p>
+        </div>
+        <select
+          aria-label="Sort list view"
+          value={sortField}
+          onChange={(e) => setSortField(e.target.value)}
+          className="rounded-xl border border-[#E7E5E4] bg-white px-3 py-2 text-xs font-medium text-[#1C1917] w-fit"
+        >
+          <option value="dueDate">Sort by Due Date</option>
+          <option value="priority">Sort by Priority</option>
+          <option value="title">Sort by Title</option>
+        </select>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-[#E7E5E4] bg-white">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-[#E7E5E4] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+              <th className="py-3 px-4">Task</th>
+              <th className="py-3 px-3">Project</th>
+              <th className="py-3 px-3">Status</th>
+              <th className="py-3 px-3">Priority</th>
+              <th className="py-3 px-3">Subtasks</th>
+              <th className="py-3 px-4 text-right">Due</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#E7E5E4] text-xs">
+            {rows.map((t) => {
+              const proj = projects.find((p) => p.id === t.projectId);
+              const subs = Array.isArray(t.subtasks) ? t.subtasks : [];
+              return (
+                <tr key={t.id} className="hover:bg-[#FAF9F6]">
+                  <td className="py-3 px-4 font-semibold text-[#1C1917]">
+                    <button type="button" onClick={() => onEditTask(t)} className="text-left hover:underline">
+                      {t.title}
+                    </button>
+                  </td>
+                  <td className="py-3 px-3 text-[#57534E]">{proj?.name || 'General'}</td>
+                  <td className="py-3 px-3">
+                    <select
+                      aria-label={`Status for ${t.title}`}
+                      value={t.status}
+                      onChange={(e) => onMoveTask(t.id, e.target.value)}
+                      className="rounded-lg border border-[#E7E5E4] bg-white px-2 py-1 text-xs text-[#1C1917]"
+                    >
+                      {COLUMNS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="py-3 px-3">
+                    <PriorityBadge priority={t.priority} />
+                  </td>
+                  <td className="py-3 px-3 tabular-nums text-[#57534E]">
+                    {subs.filter((s) => s.done).length}/{subs.length}
+                  </td>
+                  <td className="py-3 px-4 text-right tabular-nums text-[#57534E]">{t.dueDate}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 6: CALENDAR (December 2026 View + Due Tasks + Add Event Modal)
+// ============================================================================
+function CalendarView({ tasks, events, onAddEvent, onAddTaskForDate }) {
+  const [selectedDay, setSelectedDay] = useState(5);
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [evTitle, setEvTitle] = useState('');
+  const [evTime, setEvTime] = useState('15:00');
+
+  const dateKey = `2026-12-${String(selectedDay).padStart(2, '0')}`;
+  const dayTasks = tasks.filter((t) => t.dueDate === dateKey);
+  const dayEvents = events.filter((e) => e.date === dateKey);
+
+  // Dec 2026 starts on Tuesday (offset 2), 31 days
+  const gridCells = useMemo(() => {
+    const arr = Array.from({ length: 2 }, () => null);
+    for (let d = 1; d <= 31; d++) arr.push(d);
+    return arr;
+  }, []);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Calendar • December 2026</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Track task due dates and add custom schedule events.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onAddTaskForDate(dateKey)}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-50"
+          >
+            + Task on Dec {selectedDay}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEventModalOpen(true)}
+            style={{ backgroundColor: 'var(--accent)' }}
+            className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
+          >
+            + Add Event
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 rounded-2xl border border-[#E7E5E4] bg-white p-4">
+          <div className="grid grid-cols-7 gap-1 pb-2 text-center text-[11px] font-semibold text-[#57534E]">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d}>{d}</div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {gridCells.map((day, idx) => {
+              if (!day) return <div key={`blank_${idx}`} className="h-16 sm:h-20 rounded-xl bg-[#FAF9F6]" />;
+              const k = `2026-12-${String(day).padStart(2, '0')}`;
+              const count = tasks.filter((t) => t.dueDate === k).length + events.filter((e) => e.date === k).length;
+              const isSel = day === selectedDay;
+
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setSelectedDay(day)}
+                  style={
+                    isSel
+                      ? { borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }
+                      : undefined
+                  }
+                  className={`h-16 sm:h-20 rounded-xl border p-1.5 text-left flex flex-col justify-between ${
+                    isSel ? 'border-2' : 'border-[#E7E5E4] bg-white hover:bg-[#FAF9F6]'
+                  }`}
+                >
+                  <span className="text-xs font-bold tabular-nums text-[#1C1917]">{day}</span>
+                  {count > 0 && (
+                    <span
+                      style={{ backgroundColor: 'var(--accent)' }}
+                      className="w-fit rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums"
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#1C1917]">Schedule • {dateKey}</h2>
+          {dayEvents.map((ev) => (
+            <div key={ev.id} className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-3 text-xs">
+              <p className="font-bold text-[#1C1917]">{ev.title}</p>
+              <p className="text-[11px] text-[#57534E] tabular-nums">Event • {ev.time}</p>
+            </div>
+          ))}
+          {dayTasks.map((t) => (
+            <div key={t.id} className="rounded-xl border border-[#E7E5E4] bg-white p-3 text-xs">
+              <p className="font-semibold text-[#1C1917]">{t.title}</p>
+              <p className="text-[11px] text-[#57534E]">Due Task • {t.status}</p>
+            </div>
+          ))}
+          {dayEvents.length === 0 && dayTasks.length === 0 && (
+            <p className="text-xs text-[#57534E] py-6 text-center">No events or due tasks on this date.</p>
+          )}
+        </div>
+      </div>
+
+      {eventModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div onClick={() => setEventModalOpen(false)} className="fixed inset-0 bg-stone-900/35" />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-[#E7E5E4] bg-white p-5 shadow-xl space-y-3">
+            <h3 className="text-sm font-bold text-[#1C1917]">Add Event on {dateKey}</h3>
+            <input
+              type="text"
+              value={evTitle}
+              onChange={(e) => setEvTitle(e.target.value)}
+              placeholder="Event title..."
+              className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+            />
+            <input
+              type="time"
+              value={evTime}
+              onChange={(e) => setEvTime(e.target.value)}
+              className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs tabular-nums"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEventModalOpen(false)}
+                className="rounded-xl border border-[#E7E5E4] px-3 py-1.5 text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!evTitle.trim()) return;
+                  onAddEvent({ title: evTitle.trim(), date: dateKey, time: evTime, type: 'Event' });
+                  setEvTitle('');
+                  setEventModalOpen(false);
+                }}
+                style={{ backgroundColor: 'var(--accent)' }}
+                className="rounded-xl px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Event
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 7: GOALS / OKRs (Interactive Spring Range Sliders)
+// ============================================================================
+function GoalsView({ goals, onUpdateKR, onAddGoal }) {
+  const [newTitle, setNewTitle] = useState('');
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Goals & OKRs</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Slide key results to recalculate objective attainment live.</p>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newTitle.trim().length < 3) return;
+            onAddGoal({
+              title: newTitle.trim(),
+              category: 'Team OKR',
+              dueDate: '2027-01-31',
+              keyResults: [{ id: `kr_${Date.now()}`, label: 'Primary milestone completion', current: 25, target: 100, unit: '%' }]
+            });
+            setNewTitle('');
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            placeholder="New objective title..."
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3 py-2 text-xs"
+          />
+          <button
+            type="submit"
+            style={{ backgroundColor: 'var(--accent)' }}
+            className="rounded-xl px-3.5 py-2 text-xs font-semibold text-white shrink-0"
+          >
+            + OKR
+          </button>
+        </form>
+      </div>
+
+      <div className="space-y-4">
+        {goals.map((g) => {
+          const krs = Array.isArray(g.keyResults) ? g.keyResults : [];
+          const pct = krs.length
+            ? Math.round(
+                krs.reduce((sum, kr) => sum + Math.min(100, ((Number(kr.current) || 0) / (Number(kr.target) || 1)) * 100), 0) /
+                  krs.length
+              )
+            : 0;
+
+          return (
+            <div key={g.id} className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-semibold text-[#57534E]">{g.category}</span>
+                  <h2 className="text-base font-bold text-[#1C1917]">{g.title}</h2>
+                </div>
+                <span className="text-xl font-bold tabular-nums text-[#1C1917]">{pct}%</span>
+              </div>
+
+              <div className="space-y-3">
+                {krs.map((kr) => {
+                  const maxVal = Number(kr.target) || 100;
+                  const curVal = Number(kr.current) || 0;
+                  return (
+                    <div key={kr.id} className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-3">
+                      <div className="flex items-center justify-between text-xs mb-1.5">
+                        <span className="font-medium text-[#1C1917]">{kr.label}</span>
+                        <span className="font-semibold tabular-nums text-[#57534E]">
+                          {curVal} / {maxVal} {kr.unit || ''}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={maxVal}
+                        value={curVal}
+                        aria-label={kr.label}
+                        onChange={(e) => onUpdateKR(g.id, kr.id, Number(e.target.value))}
+                        style={{ accentColor: 'var(--accent)' }}
+                        className="w-full cursor-pointer"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 8: NOTES / DOCS (Multi-Doc Editor, Preview Toggle, Search)
+// ============================================================================
+function DocsView({ docs, onUpdateDoc, onCreateDoc }) {
+  const [selectedId, setSelectedId] = useState(docs[0]?.id || '');
+  const [docSearch, setDocSearch] = useState('');
+  const [preview, setPreview] = useState(false);
+
+  const visibleDocs = useMemo(() => {
+    const q = docSearch.trim().toLowerCase();
+    return docs.filter((d) => !q || String(d.title).toLowerCase().includes(q) || String(d.content).toLowerCase().includes(q));
+  }, [docs, docSearch]);
+
+  const currentDoc = docs.find((d) => d.id === selectedId) || visibleDocs[0] || docs[0];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Notes & Docs</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Auto-saved workspace documents with edit & preview toggle.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const next = {
+              id: `d_${Date.now()}`,
+              title: 'Untitled Workspace Note',
+              tag: 'Note',
+              updatedAt: 'Saved just now',
+              content: '# New Note\n\nWrite project notes or meeting minutes here.'
+            };
+            onCreateDoc(next);
+            setSelectedId(next.id);
+          }}
+          style={{ backgroundColor: 'var(--accent)' }}
+          className="rounded-xl px-4 py-2 text-xs font-semibold text-white w-fit"
+        >
+          + New Doc
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-4 space-y-2.5">
+          <input
+            type="text"
+            value={docSearch}
+            onChange={(e) => setDocSearch(e.target.value)}
+            placeholder="Search docs..."
+            className="w-full rounded-xl border border-[#E7E5E4] bg-white px-3 py-2 text-xs"
+          />
+          {visibleDocs.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => setSelectedId(d.id)}
+              style={
+                currentDoc?.id === d.id
+                  ? { borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }
+                  : undefined
+              }
+              className={`w-full text-left rounded-xl border p-3.5 ${
+                currentDoc?.id === d.id ? 'border-2' : 'border-[#E7E5E4] bg-white hover:bg-stone-50'
+              }`}
+            >
+              <p className="text-xs font-bold text-[#1C1917] truncate">{d.title}</p>
+              <p className="mt-1 text-[11px] text-[#57534E]">{d.updatedAt}</p>
+            </button>
+          ))}
+        </div>
+
+        <div className="lg:col-span-8 rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-3">
+          {currentDoc ? (
+            <>
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E7E5E4]">
+                <input
+                  type="text"
+                  value={currentDoc.title}
+                  onChange={(e) =>
+                    onUpdateDoc({ ...currentDoc, title: e.target.value, updatedAt: 'Saved just now' })
+                  }
+                  className="flex-1 text-base font-bold text-[#1C1917] bg-transparent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPreview((p) => !p)}
+                  className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#1C1917]"
+                >
+                  {preview ? 'Edit' : 'Preview'}
+                </button>
+              </div>
+              {preview ? (
+                <div className="min-h-[280px] whitespace-pre-wrap text-xs sm:text-sm leading-relaxed text-[#1C1917]">
+                  {currentDoc.content}
+                </div>
+              ) : (
+                <textarea
+                  value={currentDoc.content}
+                  onChange={(e) =>
+                    onUpdateDoc({ ...currentDoc, content: e.target.value, updatedAt: 'Saved just now' })
+                  }
+                  rows={12}
+                  className="w-full resize-none bg-transparent font-mono text-xs leading-relaxed text-[#1C1917] focus:outline-none"
+                />
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-[#57534E]">No document selected.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 9: TEAM (Role Badges, Active Task Count, Capacity Bars, Add Member)
+// ============================================================================
+function TeamView({ team, tasks, onAddMember }) {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('Member');
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Team</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Collaborators, roles, workload capacity, and assignments.</p>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim().length < 2) return;
+            const initials = name
+              .trim()
+              .split(' ')
+              .map((s) => s[0])
+              .join('')
+              .toUpperCase()
+              .slice(0, 2);
+            onAddMember({
+              name: name.trim(),
+              role,
+              title: 'Contributor',
+              email: `${name.trim().toLowerCase().replace(/\s+/g, '.')}@taskora.in`,
+              avatar: initials || 'TM',
+              capacity: 50
+            });
+            setName('');
+          }}
+          className="flex items-center gap-2"
+        >
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Member name..."
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3 py-2 text-xs"
+          />
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-2.5 py-2 text-xs"
+          >
+            <option value="Admin">Admin</option>
+            <option value="Member">Member</option>
+          </select>
+          <button
+            type="submit"
+            style={{ backgroundColor: 'var(--accent)' }}
+            className="rounded-xl px-3.5 py-2 text-xs font-semibold text-white shrink-0"
+          >
+            + Add
+          </button>
+        </form>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {team.map((m) => {
+          const activeTasks = tasks.filter((t) => t.assigneeId === m.id && t.status !== 'Done').length;
+          return (
+            <div key={m.id} className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div
+                    style={{ backgroundColor: 'var(--accent)' }}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-xs font-bold text-white"
+                  >
+                    {m.avatar}
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-[#1C1917]">{m.name}</p>
+                    <p className="text-xs text-[#57534E]">{m.title}</p>
+                  </div>
+                </div>
+                <span className="rounded-full border border-[#E7E5E4] bg-[#FAF9F6] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1917]">
+                  {m.role}
+                </span>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-[#57534E]">Capacity</span>
+                  <span className="font-semibold tabular-nums text-[#1C1917]">{m.capacity}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-stone-100 overflow-hidden">
+                  <div
+                    style={{ width: `${m.capacity}%`, backgroundColor: 'var(--accent)' }}
+                    className="h-full rounded-full"
+                  />
+                </div>
+              </div>
+
+              <p className="text-xs text-[#57534E] tabular-nums">
+                Active open tasks: <strong className="text-[#1C1917]">{activeTasks}</strong>
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 10: ANALYTICS (SVG Bar Chart, Status Breakdown, Focus Stats)
+// ============================================================================
+function AnalyticsView({ tasks, projects, sessionsCompleted }) {
+  const stageCounts = COLUMNS.map((col) => ({
+    label: col,
+    count: tasks.filter((t) => t.status === col).length
+  }));
+  const maxVal = Math.max(...stageCounts.map((s) => s.count), 1);
+
+  return (
+    <div className="space-y-5">
+      <div className="border-b border-[#E7E5E4] pb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Analytics</h1>
+        <p className="text-xs sm:text-sm text-[#57534E]">Task stage distribution, project count, and focus output.</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-4">
+          <h2 className="text-sm font-bold text-[#1C1917]">Tasks by Workflow Stage</h2>
+          <svg viewBox="0 0 400 180" className="w-full h-44 overflow-visible" role="img" aria-label="Task stage bar chart">
+            {stageCounts.map((item, idx) => {
+              const barHeight = Math.max(10, Math.round((item.count / maxVal) * 115));
+              const x = 35 + idx * 92;
+              const y = 135 - barHeight;
+              return (
+                <g key={item.label}>
+                  <rect x={x} y={y} width="46" height={barHeight} rx="6" fill={accentColorFromCss()} />
+                  <text x={x + 23} y={y - 6} textAnchor="middle" fontSize="11" fontWeight="700" fill="#1C1917">
+                    {item.count}
+                  </text>
+                  <text x={x + 23} y={156} textAnchor="middle" fontSize="10" fill="#57534E">
+                    {item.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        <div className="lg:col-span-5 rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-3">
+          <h2 className="text-sm font-bold text-[#1C1917]">Summary Metrics</h2>
+          <div className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 flex items-center justify-between text-xs">
+            <span className="text-[#57534E]">Total Tasks</span>
+            <span className="font-bold tabular-nums text-[#1C1917]">{tasks.length}</span>
+          </div>
+          <div className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 flex items-center justify-between text-xs">
+            <span className="text-[#57534E]">Active Projects</span>
+            <span className="font-bold tabular-nums text-[#1C1917]">{projects.length}</span>
+          </div>
+          <div className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-3.5 flex items-center justify-between text-xs">
+            <span className="text-[#57534E]">Focus Sessions Logged</span>
+            <span className="font-bold tabular-nums text-[#1C1917]">{sessionsCompleted}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function accentColorFromCss() {
+  if (typeof document === 'undefined') return '#3B82F6';
+  const val = getComputedStyle(document.body).getPropertyValue('--accent');
+  return val && val.trim() ? val.trim() : '#3B82F6';
+}
+
+// ============================================================================
+// MODULE 11: AI ASSISTANT (Workload Summary + One-Click Task Creation)
+// ============================================================================
+function AIAssistantView({ user, tasks, projects, onCreateTaskFromAI }) {
+  const [input, setInput] = useState('');
+  const [log, setLog] = useState([
+    {
+      id: 'ai_init',
+      sender: 'ai',
+      text: `Hi ${user.name.split(' ')[0]}! You currently have ${tasks.filter((t) => t.status !== 'Done').length} open tasks across ${projects.length} projects. Ask for a workload summary or click below to create a recommended task.`,
+      actionTitle: 'Review high-priority sprint blockers',
+      actionPriority: 'High'
+    }
+  ]);
+
+  const sendPrompt = (text) => {
+    const clean = String(text || input).trim();
+    if (!clean) return;
+    const openTasks = tasks.filter((t) => t.status !== 'Done');
+    const urgent = openTasks.filter((t) => t.priority === 'Urgent' || t.priority === 'High');
+    const reply = `Workload summary: ${openTasks.length} open tasks (${urgent.length} Urgent/High). Focusing on the top urgent item first keeps your milestone timeline on track.`;
+
+    setLog((prev) => [
+      ...prev,
+      { id: `u_${Date.now()}`, sender: 'user', text: clean },
+      {
+        id: `a_${Date.now() + 1}`,
+        sender: 'ai',
+        text: reply,
+        actionTitle: `Follow up: ${clean.slice(0, 44)}`,
+        actionPriority: 'Medium'
+      }
+    ]);
+    setInput('');
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="border-b border-[#E7E5E4] pb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">AI Assistant</h1>
+        <p className="text-xs sm:text-sm text-[#57534E]">Summarize workload, spot priorities, and turn suggestions into tasks.</p>
+      </div>
+
+      <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-4 min-h-[300px] max-h-[420px] overflow-y-auto">
+        {log.map((item) => (
+          <div key={item.id} className={`flex flex-col ${item.sender === 'user' ? 'items-end' : 'items-start'}`}>
+            <div
+              style={item.sender === 'user' ? { backgroundColor: 'var(--accent)', color: '#fff' } : undefined}
+              className={`max-w-xl rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                item.sender === 'user' ? 'font-medium' : 'border border-[#E7E5E4] bg-[#FAF9F6] text-[#1C1917]'
+              }`}
+            >
+              <p>{item.text}</p>
+              {item.actionTitle && (
+                <button
+                  type="button"
+                  onClick={() => onCreateTaskFromAI(item.actionTitle, item.actionPriority)}
+                  style={{ color: 'var(--accent)' }}
+                  className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-white border border-[#E7E5E4] px-2.5 py-1 text-[11px] font-bold hover:bg-stone-50"
+                >
+                  + Create Task: {item.actionTitle}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          sendPrompt(input);
+        }}
+        className="flex items-center gap-2 rounded-2xl border border-[#E7E5E4] bg-white p-2.5"
+      >
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask to summarize workload or suggest next steps..."
+          className="flex-1 bg-transparent px-2 text-xs sm:text-sm text-[#1C1917] focus:outline-none"
+        />
+        <button
+          type="submit"
+          style={{ backgroundColor: 'var(--accent)' }}
+          className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white"
+        >
+          <Icon name="send" className="w-3.5 h-3.5" />
+          <span>Send</span>
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 12: NOTIFICATIONS (Unread/All Filter, Mark Read, Mark All, Clear)
+// ============================================================================
+function NotificationsView({ notifications, onMarkRead, onMarkAllRead, onClearAll, onOpenModule }) {
+  const [tab, setTab] = useState('All');
+
+  const items = notifications.filter((n) => (tab === 'Unread' ? Boolean(n.unread) : true));
+
+  return (
+    <div className="space-y-5 max-w-3xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Notifications</h1>
+          <p className="text-xs sm:text-sm text-[#57534E]">Stay updated on reviews, goals, and workspace activity.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onMarkAllRead}
+            className="rounded-xl border border-[#E7E5E4] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917]"
+          >
+            Mark All Read
+          </button>
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#57534E]"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        {['All', 'Unread'].map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => setTab(name)}
+            style={tab === name ? { backgroundColor: 'var(--accent)', color: '#fff' } : undefined}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold border ${
+              tab === name ? 'border-transparent' : 'border-[#E7E5E4] bg-white text-[#57534E]'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      <div className="divide-y divide-[#E7E5E4] rounded-2xl border border-[#E7E5E4] bg-white overflow-hidden">
+        {items.map((n) => (
+          <div key={n.id} className={`p-4 flex items-start justify-between gap-3 ${n.unread ? 'bg-[#FAF9F6]' : 'bg-white'}`}>
+            <div>
+              <p className="text-xs font-bold text-[#1C1917]">{n.title}</p>
+              <p className="mt-0.5 text-xs text-[#57534E]">{n.body}</p>
+              <div className="mt-2 flex items-center gap-3 text-[11px]">
+                <span className="text-[#57534E]">{n.time}</span>
+                {n.module && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenModule(n.module)}
+                    style={{ color: 'var(--accent)' }}
+                    className="font-semibold hover:underline"
+                  >
+                    Open →
+                  </button>
+                )}
+              </div>
+            </div>
+            {n.unread && (
+              <button
+                type="button"
+                onClick={() => onMarkRead(n.id)}
+                className="text-[11px] font-semibold text-[#57534E] hover:text-[#1C1917]"
+              >
+                Mark read
+              </button>
+            )}
+          </div>
+        ))}
+        {items.length === 0 && (
+          <div className="py-10 text-center text-xs text-[#57534E]">No notifications to display.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODULE 13: SETTINGS (Accent Swatches + Custom Hex, Shortcuts, JSON, Reset)
+// ============================================================================
+function SettingsView({
+  accentColor,
+  onSelectAccent,
+  workspaceName,
+  onChangeWorkspaceName,
+  compactBoard,
+  onToggleCompact,
+  onExportJson,
+  onImportJson,
+  onResetAll
+}) {
+  const [importText, setImportText] = useState('');
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <div className="border-b border-[#E7E5E4] pb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">Settings</h1>
+        <p className="text-xs sm:text-sm text-[#57534E]">Customize accent color, workspace name, backups, and shortcuts.</p>
+      </div>
+
+      {/* Accent Color Swatches & Custom Hex */}
+      <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-4">
+        <h2 className="text-sm font-bold text-[#1C1917]">Accent Color</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {ACCENT_SWATCHES.map((sw) => {
+            const active = accentColor.toLowerCase() === sw.hex.toLowerCase();
+            return (
+              <button
+                key={sw.hex}
+                type="button"
+                onClick={() => onSelectAccent(sw.hex)}
+                className={`flex items-center justify-between rounded-xl border p-2.5 text-xs font-medium ${
+                  active ? 'border-[#1C1917] bg-[#FAF9F6] font-bold' : 'border-[#E7E5E4] hover:bg-stone-50'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span style={{ backgroundColor: sw.hex }} className="h-4 w-4 rounded-full border border-black/10" />
+                  <span>{sw.name}</span>
+                </span>
+                {active && <Icon name="check" className="w-3.5 h-3.5 text-[#1C1917]" />}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-3 pt-1">
+          <label htmlFor="taskora-hex-input" className="text-xs font-semibold text-[#1C1917]">
+            Custom Hex:
+          </label>
+          <input
+            id="taskora-hex-input"
+            type="color"
+            value={accentColor}
+            onChange={(e) => onSelectAccent(e.target.value)}
+            className="h-8 w-12 cursor-pointer rounded border border-[#E7E5E4] bg-white p-0.5"
+          />
+          <span className="font-mono text-xs text-[#57534E] uppercase">{accentColor}</span>
+        </div>
+      </div>
+
+      {/* Workspace Name & Compact Board Toggle */}
+      <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-4">
+        <div>
+          <label className="text-xs font-semibold text-[#1C1917]">Workspace Name</label>
+          <input
+            type="text"
+            value={workspaceName}
+            onChange={(e) => onChangeWorkspaceName(e.target.value)}
+            className="mt-1 w-full max-w-md rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3.5 py-2 text-xs text-[#1C1917]"
+          />
+        </div>
+        <div className="flex items-center justify-between pt-3 border-t border-[#E7E5E4]">
+          <div>
+            <p className="text-xs font-bold text-[#1C1917]">Compact Kanban Cards</p>
+            <p className="text-[11px] text-[#57534E]">Hide task descriptions on Kanban cards.</p>
+          </div>
+          <SpringToggle checked={compactBoard} onChange={onToggleCompact} ariaLabel="Compact Kanban cards" />
+        </div>
+      </div>
+
+      {/* Keyboard Shortcuts Cheat-Sheet */}
+      <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-2.5">
+        <h2 className="text-sm font-bold text-[#1C1917]">Keyboard Shortcuts</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div className="flex justify-between rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2">
+            <span className="text-[#57534E]">Command Palette</span>
+            <kbd className="font-mono font-semibold text-[#1C1917]">Ctrl/Cmd + K</kbd>
+          </div>
+          <div className="flex justify-between rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2">
+            <span className="text-[#57534E]">New Task Modal</span>
+            <kbd className="font-mono font-semibold text-[#1C1917]">N</kbd>
+          </div>
+          <div className="flex justify-between rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2">
+            <span className="text-[#57534E]">Shortcuts / Command</span>
+            <kbd className="font-mono font-semibold text-[#1C1917]">?</kbd>
+          </div>
+          <div className="flex justify-between rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2">
+            <span className="text-[#57534E]">Close Modal / Drawer</span>
+            <kbd className="font-mono font-semibold text-[#1C1917]">Esc</kbd>
+          </div>
+        </div>
+      </div>
+
+      {/* JSON Export / Import & Reset Demo Data */}
+      <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5 space-y-3">
+        <h2 className="text-sm font-bold text-[#1C1917]">Data & Backup</h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onExportJson}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-100"
+          >
+            <Icon name="download" className="w-3.5 h-3.5" />
+            <span>Export JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={onResetAll}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+          >
+            <Icon name="reset" className="w-3.5 h-3.5" />
+            <span>Reset Demo Data</span>
+          </button>
+        </div>
+
+        <div className="pt-2 space-y-2">
+          <textarea
+            rows={2}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder="Paste exported workspace JSON here to restore..."
+            className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-2.5 font-mono text-[11px] text-[#1C1917]"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (!importText.trim()) return;
+              onImportJson(importText.trim());
+              setImportText('');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E5E4] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-stone-50"
+          >
+            <Icon name="upload" className="w-3.5 h-3.5" />
+            <span>Import Pasted JSON</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// SIGNATURE INTERACTION 1: COMMAND PALETTE WITH ARROW & ENTER NAVIGATION
+// ============================================================================
+function CommandPalette({ open, onClose, tasks, projects, navItems, onSelectModule, onCreateTask, onSelectAccent }) {
+  const [query, setQuery] = useState('');
+  const [activeIdx, setActiveIdx] = useState(0);
+  const inputRef = useRef(null);
+
+  const entries = useMemo(() => {
+    const base = [
+      { id: 'cmd_new', group: 'Action', label: 'Create New Task', run: onCreateTask },
+      ...navItems.map((n) => ({
+        id: `cmd_mod_${n.id}`,
+        group: 'Module',
+        label: `Go to ${n.label}`,
+        run: () => onSelectModule(n.id)
+      })),
+      ...projects.map((p) => ({
+        id: `cmd_proj_${p.id}`,
+        group: 'Project',
+        label: p.name,
+        run: () => onSelectModule('projects')
+      })),
+      ...tasks.map((t) => ({
+        id: `cmd_task_${t.id}`,
+        group: 'Task',
+        label: t.title,
+        run: () => onSelectModule('kanban')
+      })),
+      ...ACCENT_SWATCHES.map((s) => ({
+        id: `cmd_acc_${s.hex}`,
+        group: 'Accent',
+        label: `Accent: ${s.name} (${s.hex})`,
+        run: () => onSelectAccent(s.hex)
+      }))
+    ];
+
+    const q = query.trim().toLowerCase();
+    if (!q) return base.slice(0, 10);
+    return base.filter((item) => item.label.toLowerCase().includes(q) || item.group.toLowerCase().includes(q)).slice(0, 12);
+  }, [query, navItems, projects, tasks, onCreateTask, onSelectModule, onSelectAccent]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query, open]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setTimeout(() => inputRef.current?.focus(), 30);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const onInputKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIdx((i) => (i + 1) % Math.max(entries.length, 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIdx((i) => (i - 1 + Math.max(entries.length, 1)) % Math.max(entries.length, 1));
+    } else if (e.key === 'Enter' && entries[activeIdx]) {
+      e.preventDefault();
+      entries[activeIdx].run();
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4">
+      <div onClick={onClose} className="fixed inset-0 bg-stone-900/35" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: -10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_SNAPPY}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-[#E7E5E4] bg-white shadow-2xl"
+      >
+        <div className="flex items-center gap-2.5 border-b border-[#E7E5E4] px-4 py-3">
+          <Icon name="search" className="w-4 h-4 text-[#57534E]" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onInputKeyDown}
+            placeholder="Search modules, tasks, projects, or accents..."
+            className="flex-1 bg-transparent text-xs sm:text-sm text-[#1C1917] focus:outline-none"
+          />
+          <button type="button" aria-label="Close command palette" onClick={onClose} className="text-[#57534E]">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="max-h-72 overflow-y-auto p-2">
+          {entries.map((item, idx) => {
+            const selected = idx === activeIdx;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onMouseEnter={() => setActiveIdx(idx)}
+                onClick={item.run}
+                style={selected ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' } : undefined}
+                className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs ${
+                  selected ? 'font-bold' : 'text-[#1C1917] hover:bg-stone-50'
+                }`}
+              >
+                <span className="truncate">{item.label}</span>
+                <span className="ml-2 rounded bg-[#FAF9F6] border border-[#E7E5E4] px-1.5 py-0.5 text-[10px] text-[#57534E]">
+                  {item.group}
+                </span>
+              </button>
+            );
+          })}
+          {entries.length === 0 && (
+            <p className="py-8 text-center text-xs text-[#57534E]">No matching results.</p>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+// ============================================================================
+// SIGNATURE INTERACTION 4: LIVE VALIDATION MODALS (Task & Project)
+// ============================================================================
+function TaskModal({ open, onClose, initialTask, defaultStatus, defaultDate, projects, team, onSave }) {
+  const [title, setTitle] = useState('');
+  const [projectId, setProjectId] = useState(projects[0]?.id || 'p1');
+  const [status, setStatus] = useState(defaultStatus || 'Backlog');
+  const [priority, setPriority] = useState('Medium');
+  const [assigneeId, setAssigneeId] = useState(team[0]?.id || 'u1');
+  const [dueDate, setDueDate] = useState(defaultDate || '2026-12-08');
+  const [description, setDescription] = useState('');
+  const [subtasks, setSubtasks] = useState([]);
+  const [subDraft, setSubDraft] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [shakeCount, setShakeCount] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    setTouched(false);
+    setSubDraft('');
+    if (initialTask) {
+      setTitle(initialTask.title || '');
+      setProjectId(initialTask.projectId || projects[0]?.id || 'p1');
+      setStatus(initialTask.status || 'Backlog');
+      setPriority(initialTask.priority || 'Medium');
+      setAssigneeId(initialTask.assigneeId || team[0]?.id || 'u1');
+      setDueDate(initialTask.dueDate || '2026-12-08');
+      setDescription(initialTask.description || '');
+      setSubtasks(Array.isArray(initialTask.subtasks) ? initialTask.subtasks : []);
+    } else {
+      setTitle('');
+      setProjectId(projects[0]?.id || 'p1');
+      setStatus(defaultStatus || 'Backlog');
+      setPriority('Medium');
+      setAssigneeId(team[0]?.id || 'u1');
+      setDueDate(defaultDate || '2026-12-08');
+      setDescription('');
+      setSubtasks([]);
+    }
+  }, [open, initialTask, defaultStatus, defaultDate, projects, team]);
+
+  if (!open) return null;
+
+  const trimmed = title.trim();
+  const valid = trimmed.length >= 3 && trimmed.length <= 120;
+  const errorMsg =
+    trimmed.length === 0
+      ? 'Task title is required.'
+      : trimmed.length < 3
+      ? 'Enter at least 3 characters.'
+      : trimmed.length > 120
+      ? 'Title must be 120 characters or fewer.'
+      : 'Valid task title.';
+
+  const submitForm = (e) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!valid) {
+      setShakeCount((c) => c + 1);
+      return;
+    }
+    onSave({
+      title: trimmed,
+      projectId,
+      status,
+      priority,
+      assigneeId,
+      dueDate,
+      description: description.trim(),
+      subtasks
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div onClick={onClose} className="fixed inset-0 bg-stone-900/35" />
+      <motion.div
+        key={shakeCount}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{
+          opacity: 1,
+          scale: 1,
+          x: touched && !valid ? [0, -6, 6, -4, 4, 0] : 0
+        }}
+        transition={SPRING_SNAPPY}
+        role="dialog"
+        aria-modal="true"
+        aria-label={initialTask ? 'Edit Task' : 'New Task'}
+        className="relative z-10 w-full max-w-lg rounded-2xl border border-[#E7E5E4] bg-white p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-[#E7E5E4]">
+          <h2 className="text-base font-bold text-[#1C1917]">{initialTask ? 'Edit Task' : 'New Task'}</h2>
+          <button type="button" aria-label="Close task modal" onClick={onClose} className="text-[#57534E]">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={submitForm} className="mt-4 space-y-3.5">
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="task-modal-title" className="font-semibold text-[#1C1917]">
+                Title *
+              </label>
+              <span className="tabular-nums text-[#57534E]">{trimmed.length}/120</span>
+            </div>
+            <input
+              id="task-modal-title"
+              type="text"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (!touched) setTouched(true);
+              }}
+              placeholder="e.g., Ship responsive onboarding flow"
+              className={`mt-1 w-full rounded-xl border px-3.5 py-2 text-xs sm:text-sm text-[#1C1917] focus:outline-none ${
+                !touched
+                  ? 'border-[#E7E5E4] bg-[#FAF9F6]'
+                  : valid
+                  ? 'border-emerald-400 bg-emerald-50/20'
+                  : 'border-rose-400 bg-rose-50/20'
+              }`}
+            />
+            <p className={`mt-1 text-[11px] font-medium ${!touched ? 'text-[#57534E]' : valid ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {errorMsg}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Project</label>
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              >
+                {COLUMNS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Priority</label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              >
+                {['Urgent', 'High', 'Medium', 'Low'].map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Assignee</label>
+              <select
+                value={assigneeId}
+                onChange={(e) => setAssigneeId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              >
+                {team.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Due Date</label>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-[#1C1917]">Notes</label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+            />
+          </div>
+
+          {/* Subtasks Checklist */}
+          <div className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] p-3 space-y-2">
+            <p className="text-xs font-semibold text-[#1C1917]">Subtasks Checklist</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={subDraft}
+                onChange={(e) => setSubDraft(e.target.value)}
+                placeholder="Add subtask..."
+                className="flex-1 rounded-lg border border-[#E7E5E4] bg-white px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!subDraft.trim()) return;
+                  setSubtasks((prev) => [...prev, { id: `sub_${Date.now()}`, title: subDraft.trim(), done: false }]);
+                  setSubDraft('');
+                }}
+                className="rounded-lg border border-[#E7E5E4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C1917]"
+              >
+                + Add
+              </button>
+            </div>
+            {subtasks.map((st) => (
+              <div key={st.id} className="flex items-center justify-between rounded-lg bg-white border border-[#E7E5E4] px-2.5 py-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSubtasks((prev) => prev.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x)))
+                  }
+                  className="flex items-center gap-2 text-left flex-1 min-w-0"
+                >
+                  <span
+                    style={st.done ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}
+                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
+                      st.done ? 'text-white' : 'border-stone-300 text-transparent'
+                    }`}
+                  >
+                    <Icon name="check" className="w-2.5 h-2.5" />
+                  </span>
+                  <span className={`truncate ${st.done ? 'line-through text-[#57534E]' : 'text-[#1C1917]'}`}>
+                    {st.title}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove subtask"
+                  onClick={() => setSubtasks((prev) => prev.filter((x) => x.id !== st.id))}
+                  className="text-[#57534E] hover:text-rose-600"
+                >
+                  <Icon name="x" className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E7E5E4]">
+            <button type="button" onClick={onClose} className="rounded-xl border border-[#E7E5E4] px-4 py-2 text-xs">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              style={{ backgroundColor: 'var(--accent)' }}
+              className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
+            >
+              {initialTask ? 'Save Changes' : 'Create Task'}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </div>
+  );
+}
+
+function ProjectModal({ open, onClose, initialProject, team, onSave }) {
+  const [name, setName] = useState('');
+  const [tag, setTag] = useState('Product');
+  const [status, setStatus] = useState('Active');
+  const [budget, setBudget] = useState('250000');
+  const [progress, setProgress] = useState('20');
+  const [leadId, setLeadId] = useState(team[0]?.id || 'u1');
+  const [description, setDescription] = useState('');
+  const [touched, setTouched] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setTouched(false);
+    if (initialProject) {
+      setName(initialProject.name || '');
+      setTag(initialProject.tag || 'Product');
+      setStatus(initialProject.status || 'Active');
+      setBudget(String(initialProject.budget ?? 250000));
+      setProgress(String(initialProject.progress ?? 20));
+      setLeadId(initialProject.leadId || team[0]?.id || 'u1');
+      setDescription(initialProject.description || '');
+    } else {
+      setName('');
+      setTag('Product');
+      setStatus('Active');
+      setBudget('250000');
+      setProgress('20');
+      setLeadId(team[0]?.id || 'u1');
+      setDescription('');
+    }
+  }, [open, initialProject, team]);
+
+  if (!open) return null;
+
+  const trimmed = name.trim();
+  const valid = trimmed.length >= 3 && Number(budget) >= 0;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div onClick={onClose} className="fixed inset-0 bg-stone-900/35" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={SPRING_SNAPPY}
+        className="relative z-10 w-full max-w-md rounded-2xl border border-[#E7E5E4] bg-white p-5 sm:p-6 shadow-2xl"
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-[#E7E5E4]">
+          <h2 className="text-base font-bold text-[#1C1917]">{initialProject ? 'Edit Project' : 'New Project'}</h2>
+          <button type="button" onClick={onClose} className="text-[#57534E]">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTouched(true);
+            if (!valid) return;
+            onSave({
+              name: trimmed,
+              client: `${tag} Track`,
+              tag: tag.trim() || 'General',
+              status,
+              budget: Math.max(0, Number(budget) || 0),
+              progress: Math.min(100, Math.max(0, Number(progress) || 0)),
+              dueDate: '2026-12-28',
+              leadId,
+              description: description.trim() || 'Project workspace.'
+            });
+          }}
+          className="mt-4 space-y-3"
+        >
+          <div>
+            <label className="text-xs font-semibold text-[#1C1917]">Project Name *</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!touched) setTouched(true);
+              }}
+              placeholder="e.g., Client Portal Revamp"
+              className={`mt-1 w-full rounded-xl border px-3 py-2 text-xs sm:text-sm ${
+                touched && !valid ? 'border-rose-400 bg-rose-50/20' : 'border-[#E7E5E4] bg-[#FAF9F6]'
+              }`}
+            />
+            {touched && !valid && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">Project name must be at least 3 characters.</p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Tag</label>
+              <input
+                type="text"
+                value={tag}
+                onChange={(e) => setTag(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+              >
+                <option value="Active">Active</option>
+                <option value="Planning">Planning</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Budget (₹ INR)</label>
+              <input
+                type="number"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1917]">Progress (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={progress}
+                onChange={(e) => setProgress(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-[#1C1917]">Description</label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E7E5E4]">
+            <button type="button" onClick={onClose} className="rounded-xl border border-[#E7E5E4] px-4 py-2 text-xs">
+              Cancel
+            </button>
+            <button
+              type="submit"
+              style={{ backgroundColor: 'var(--accent)' }}
+              className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
+            >
+              {initialProject ? 'Save Project' : 'Create Project'}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </div>
+  );
+}
+
+// ============================================================================
+// DEFAULT EXPORT WRAPPED IN ERROR BOUNDARY
+// ============================================================================
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <TaskoraWorkspace />
+    </ErrorBoundary>
+  );
+}
